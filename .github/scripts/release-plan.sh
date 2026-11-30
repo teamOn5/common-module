@@ -6,8 +6,11 @@
 #   modules : 강제로 대상을 좁힐 모듈 이름 (쉼표 구분, 비우면 전체)
 #
 # 모듈별 규칙
-#   - 태그: 루트 프로젝트는 v1.2.3 (기존 태그 유지), 하위 모듈은 <모듈명>-v1.2.3
-#   - 마지막 태그 이후, 해당 모듈 디렉토리 또는 공통 빌드 파일을 건드린 커밋만 본다
+#   - 대상: settings.gradle 의 include 모듈 (루트 프로젝트는 배포하지 않는다)
+#   - 태그: <모듈명>-v1.2.3
+#   - 현재 버전: 마지막 태그와 GitHub Packages 에 배포된 최신 버전 중 큰 값
+#   - 마지막 태그 이후, 해당 모듈 디렉토리를 건드린 커밋만 본다
+#   - 공통 빌드 파일(build.gradle, settings.gradle 등) 변경으로는 배포하지 않는다. 필요하면 수동 실행으로 대상 모듈을 지정한다
 #   - 커밋 메시지(Conventional Commits)로 버전 결정
 #       feat!: / fix!: ... 또는 본문 "BREAKING CHANGE" → major
 #       feat:                                          → minor
@@ -15,24 +18,16 @@
 #       그 외 (docs, chore, refactor, test, ci ...)     → 배포 안 함
 #
 # 결과 (현재 디렉토리에 생성)
-#   release-plan.txt   : 배포할 모듈 한 줄씩 "이름|새버전|새태그|이전태그|경로들"
-#   gradle-args.txt    : 모든 모듈의 버전 지정 인자 (-Pversion.<모듈>=x.y.z) + 배포 태스크
+#   release-plan.txt  : 배포할 모듈 한 줄씩 "이름|새버전|새태그|이전태그"
+#   version-args.txt  : 모든 모듈의 버전 지정 인자 (-Pversion.<모듈>=x.y.z)
 set -euo pipefail
 
 BUMP_INPUT="${1:-auto}"
 FORCE_MODULES="${2:-}"
 
-# 모든 모듈에 영향을 주는 공통 파일
-SHARED_PATHS=(build.gradle settings.gradle gradle.properties gradle gradlew gradlew.bat)
-
-ROOT_NAME=$(sed -nE "s/^[[:space:]]*rootProject\.name[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" settings.gradle)
-mapfile -t SUBMODULES < <(grep -E '^[[:space:]]*include' settings.gradle | grep -oE "['\"][^'\"]+['\"]" | tr -d "'\":")
-
-MODULES=("$ROOT_NAME" "${SUBMODULES[@]}")
-
-tag_prefix() { if [ "$1" = "$ROOT_NAME" ]; then echo "v"; else echo "$1-v"; fi; }
-module_paths() { if [ "$1" = "$ROOT_NAME" ]; then echo "src"; else echo "$1"; fi; }
-publish_task() { if [ "$1" = "$ROOT_NAME" ]; then echo ":publish"; else echo ":$1:publish"; fi; }
+GROUP=$(sed -nE 's/^group=([^[:space:]]+).*/\1/p' gradle.properties)
+OWNER=$(sed -nE 's/^gpr\.repo=([^/]+)\/.*/\1/p' gradle.properties)
+mapfile -t MODULES < <(grep -E '^[[:space:]]*include' settings.gradle | grep -oE "['\"][^'\"]+['\"]" | tr -d "'\":")
 
 in_force_list() {
   [ -z "$FORCE_MODULES" ] && return 0
@@ -42,16 +37,28 @@ in_force_list() {
   return 1
 }
 
+latest_published() {
+  gh api "orgs/${OWNER}/packages/maven/${GROUP}.$1/versions" --paginate --jq '.[].name' 2>/dev/null \
+    | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true
+}
+
+max_version() { printf '%s\n' "$1" "$2" | sort -V | tail -n1; }
+
 : > release-plan.txt
 version_args=()
-publish_tasks=()
+planned=0
 
 for module in "${MODULES[@]}"; do
-  prefix=$(tag_prefix "$module")
-  read -ra paths <<< "$(module_paths "$module")"
+  prefix="${module}-v"
   latest=$(git tag --list "${prefix}[0-9]*.[0-9]*.[0-9]*" --sort=-v:refname | head -n1)
-  current="${latest#"$prefix"}"
-  current="${current:-0.0.0}"
+  tagged="${latest#"$prefix"}"
+  tagged="${tagged:-0.0.0}"
+  published=$(latest_published "$module")
+  published="${published:-0.0.0}"
+  current=$(max_version "$tagged" "$published")
+  if [ "$current" != "$tagged" ]; then
+    echo "  ⚠ ${module}: 태그(${tagged})보다 배포된 버전(${published})이 높습니다. ${published} 기준으로 계산합니다."
+  fi
   if [ -n "$latest" ]; then range="${latest}..HEAD"; else range="HEAD"; fi
 
   bump=none
@@ -59,8 +66,8 @@ for module in "${MODULES[@]}"; do
     if [ "$BUMP_INPUT" != "auto" ]; then
       bump="$BUMP_INPUT"
     else
-      subjects=$(git log "$range" --format='%s' -- "${paths[@]}" "${SHARED_PATHS[@]}")
-      bodies=$(git log "$range" --format='%b' -- "${paths[@]}" "${SHARED_PATHS[@]}")
+      subjects=$(git log "$range" --format='%s' -- "$module")
+      bodies=$(git log "$range" --format='%b' -- "$module")
       type='[a-zA-Z]+(\([^)]*\))?'
       if echo "$subjects" | grep -Eq "^${type}![[:space:]]*:" || echo "$bodies" | grep -Eq '^BREAKING[ -]CHANGE:'; then
         bump=major
@@ -81,12 +88,12 @@ for module in "${MODULES[@]}"; do
       patch) patch=$((patch + 1)) ;;
     esac
     next="${major}.${minor}.${patch}"
-    echo "${module}|${next}|${prefix}${next}|${latest}|${paths[*]}" >> release-plan.txt
-    publish_tasks+=("$(publish_task "$module")")
-    echo "[배포] ${module}: ${latest:-없음} → ${prefix}${next} (${bump})"
+    echo "${module}|${next}|${prefix}${next}|${latest}" >> release-plan.txt
+    planned=$((planned + 1))
+    echo "[배포] ${module}: ${current} → ${prefix}${next} (${bump})"
   else
-    echo "[유지] ${module}: ${latest:-없음} (변경 없음)"
-    if [ -z "$latest" ]; then
+    echo "[유지] ${module}: ${current} (변경 없음)"
+    if [ "$current" = "0.0.0" ]; then
       echo "  ⚠ ${module} 은 아직 한 번도 배포되지 않았습니다. 이 모듈에 의존하는 모듈의 POM 이 0.0.0 을 가리킬 수 있습니다."
     fi
   fi
@@ -95,8 +102,8 @@ for module in "${MODULES[@]}"; do
   version_args+=("-Pversion.${module}=${next}")
 done
 
-echo "${version_args[*]} ${publish_tasks[*]}" > gradle-args.txt
+echo "${version_args[*]}" > version-args.txt
 
-if [ ${#publish_tasks[@]} -eq 0 ]; then
+if [ "$planned" -eq 0 ]; then
   echo "배포 대상 모듈이 없습니다."
 fi

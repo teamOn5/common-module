@@ -30,7 +30,8 @@
 - 의존성 버전은 명시하지 않는다 (Spring Boot BOM 사용).
 - 모듈 간 의존은 `api` 로 전이한다.
 - 공통 설정(toolchain, Lombok, JUnit/AssertJ, 배포)은 루트 `build.gradle` 의 `subprojects` 블록에 있다.
-  루트 `build.gradle`, `settings.gradle`, `gradle.properties`, `gradle/` 은 공통 빌드 파일이라 수정하면 CI 가 **모든 모듈을 배포**한다.
+  공통 빌드 파일(`build.gradle`, `settings.gradle`, `gradle.properties`, `gradle/`) 변경으로는 배포되지 않는다.
+  모든 모듈 재배포가 필요하면 수동 실행(`modules` 입력)으로 대상을 지정한다.
 - JPA 관련 코드는 공통 모듈에 두지 않는다 (각 서비스의 adapter/out/persistence).
 
 ### common-core
@@ -44,8 +45,6 @@
 - 예외는 `BusinessException` 하나로 통일한다 (종류별 예외 클래스 금지).
   detail 은 로그용, 사용자 응답에는 `errorCode.message()` 를 쓴다.
 - 만들지 않는 것: ApiResponse, 예외 핸들러, 필드 검증 에러 객체 (common-web), 도메인별 에러 코드 (각 서비스).
-
-### common-monitoring
 
 ### common-web
 
@@ -113,9 +112,10 @@
 ## 배포 (CI/CD)
 
 - `main` 에 push 되면 모듈별로 마지막 태그 이후 변경을 감지해 바뀐 모듈만 배포한다 (`.github/scripts/release-plan.sh`).
-- 태그: 루트는 `v*`, 하위 모듈은 `<모듈명>-v*`
+- 태그: `<모듈명>-v*`. 루트 프로젝트는 배포하지 않는다. 태그는 지우지 않는다.
+- 현재 버전은 마지막 태그와 GitHub Packages 최신 버전 중 큰 값이다. 모듈마다 배포 후 바로 태그를 만든다.
 - 버전: `feat!`/`BREAKING CHANGE` → major, `feat` → minor, `fix`/`perf` → patch, 그 외 → 배포 안 함 (콜론 앞 공백 허용)
-- 배포 대상은 커밋 scope 가 아니라 **변경된 파일 경로**로 결정된다.
+- 배포 대상은 커밋 scope 가 아니라 **모듈 디렉토리의 변경 여부**로 결정된다. 관련 없는 모듈은 배포하지 않는다.
 - GitHub Packages 는 같은 버전을 다시 올릴 수 없다.
 
 ## 서비스에서 사용하는 저장소 설정

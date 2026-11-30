@@ -1,9 +1,10 @@
 name: Publish packages to GitHub Packages
 
 # main 에 push 되면 모듈별로 마지막 태그 이후 변경사항을 감지해 바뀐 모듈만 배포한다.
-#   태그: 루트(common-module) 는 v1.2.3, 하위 모듈은 <모듈명>-v1.2.3
-#   해당 모듈 디렉토리 또는 공통 빌드 파일(build.gradle, settings.gradle, gradle.properties, gradle/)을
-#   건드린 커밋의 메시지(Conventional Commits)로 모듈별 버전을 결정
+#   대상: settings.gradle 의 include 모듈 (루트 common-module 은 배포하지 않음), 태그: <모듈명>-v1.2.3
+#   현재 버전은 마지막 태그와 GitHub Packages 의 최신 버전 중 큰 값
+#   해당 모듈 디렉토리를 건드린 커밋의 메시지(Conventional Commits)로 모듈별 버전을 결정
+#   공통 빌드 파일(build.gradle, settings.gradle 등) 변경으로는 배포하지 않는다
 #     feat!: / fix!: ... 또는 본문에 "BREAKING CHANGE"  → major
 #     feat: ...                                         → minor
 #     fix: ... / perf: ...                              → patch
@@ -44,6 +45,7 @@ jobs:
       - name: Calculate release plan
         id: plan
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUMP_INPUT: ${{ inputs.bump || 'auto' }}
           MODULES_INPUT: ${{ inputs.modules || '' }}
         run: |
@@ -65,30 +67,35 @@ jobs:
 
       - name: Build and test
         if: steps.plan.outputs.skip == 'false'
-        run: ./gradlew build $(cat gradle-args.txt | tr ' ' '\n' | grep '^-P' | tr '\n' ' ')
+        run: ./gradlew build $(cat version-args.txt)
 
-      - name: Publish changed modules
+      # 모듈마다 배포하고, 성공한 모듈은 바로 태그와 Release 를 남긴다
+      - name: Publish and tag
         if: steps.plan.outputs.skip == 'false'
-        run: ./gradlew $(cat gradle-args.txt)
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # 배포가 성공한 모듈에만 태그와 Release 를 남긴다 (노트는 해당 모듈 경로의 커밋만)
-      - name: Create tags and releases
-        if: steps.plan.outputs.skip == 'false'
-        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          while IFS='|' read -r module version tag prev paths; do
+          read -ra version_args < version-args.txt
+          failed=()
+          while IFS='|' read -r -u 3 module version tag prev; do
             [ -z "$module" ] && continue
+            if ! ./gradlew "${version_args[@]}" ":${module}:publish" < /dev/null; then
+              echo "::error::${module} ${version} 배포 실패"
+              failed+=("$module")
+              continue
+            fi
             if [ -n "$prev" ]; then range="${prev}..HEAD"; else range="HEAD"; fi
-            read -ra path_list <<< "$paths"
-            git log "$range" --format='- %s (%h)' -- "${path_list[@]}" \
-              build.gradle settings.gradle gradle.properties gradle > notes.md
+            git log "$range" --format='- %s (%h)' -- "$module" > notes.md
             [ -s notes.md ] || echo "- 변경 내역 없음 (수동 배포)" > notes.md
-            gh release create "$tag" \
-              --target "${{ github.sha }}" \
-              --title "${module} v${version}" \
-              --notes-file notes.md
-          done < release-plan.txt
+            if ! gh release create "$tag" --target "$GITHUB_SHA" \
+                --title "${module} v${version}" --notes-file notes.md < /dev/null; then
+              echo "::error::${module} 은 배포됐지만 태그 ${tag} 생성에 실패했습니다. 태그를 수동으로 만들어 주세요."
+              failed+=("$module")
+            fi
+          done 3< release-plan.txt
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "::error::실패한 모듈: ${failed[*]}"
+            exit 1
+          fi
