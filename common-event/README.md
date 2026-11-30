@@ -25,7 +25,6 @@ implementation 'com.teamon5:common-event:<version>'
   "eventType": "ExampleCreated",
   "aggregateType": "EXAMPLE",
   "aggregateUuid": "0193c4d5-1111-7000-8000-000000000001",
-  "schemaVersion": 1,
   "occurredAt": "2026-11-30T10:15:30Z",
   "payload": {
     "exampleUuid": "0193c4d5-1111-7000-8000-000000000001",
@@ -137,7 +136,7 @@ public static final String LIVE_EVENTS = "live.events";
 ```java
 ExampleCreatedEvent payload = new ExampleCreatedEvent(
         exampleUuid, shopUuid, "예시", 10_000L, "READY", Instant.now());
-EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload, 1);
+EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload);
 
 outboxPort.save(
         envelope.eventId(),          // outbox.event_id
