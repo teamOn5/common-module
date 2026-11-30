@@ -1,0 +1,18 @@
+description = '공통 이벤트 모듈'
+
+configurations.matching {
+    it.name in ['compileOnly', 'annotationProcessor', 'testCompileOnly', 'testAnnotationProcessor']
+}.configureEach {
+    exclude group: 'org.projectlombok'
+}
+
+dependencies {
+    api project(':common-core')
+    api 'tools.jackson.core:jackson-databind'
+}
+
+dependencyManagement {
+    generatedPomCustomization {
+        enabled = false
+    }
+}
