@@ -11,10 +11,10 @@ MSA 서비스들이 공통으로 사용하는 모듈 모음입니다.
 
 | 모듈 | 설명 |
 |---|---|
-| `common-module` (루트) | 공통 모듈 |
 | `common-core` | 에러 코드, 공통 예외, 공통 enum, 페이지 결과 |
 | `common-web` | 공통 응답 객체, 전역 예외 처리 |
 | `common-monitoring` | Actuator, Micrometer, Prometheus 기본 설정 |
+| `common-event` | Kafka 이벤트 Envelope, JSON 직렬화 |
 
 > 모든 하위 모듈은 `java-library` 로 빌드되며 Spring Boot 플러그인을 적용하지 않습니다 (bootJar 생성 X).
 
@@ -236,6 +236,19 @@ Spring Boot 3 서비스에서도 동작합니다. Boot 3 는 `org.springframewor
 
 ---
 
+## common-event
+
+Kafka 로 주고받는 이벤트의 공통 구조(Envelope)와 String(JSON) 직렬화를 제공합니다.
+Spring, spring-kafka 에 의존하지 않으며 Kafka 연동은 각 서비스 어댑터에서 `StringSerializer` / `StringDeserializer` 로 처리합니다.
+
+```groovy
+implementation 'com.teamon5:common-event:<버전>'
+```
+
+이벤트 추가 방법, 발행·수신 예시는 [common-event/README.md](common-event/README.md) 를 참고합니다.
+
+---
+
 ## 배포 (CI/CD)
 
 `main` 에 push 되면 **모듈별로 변경사항을 감지해 바뀐 모듈만** 배포합니다.
@@ -243,18 +256,20 @@ Spring Boot 3 서비스에서도 동작합니다. Boot 3 는 `org.springframewor
 
 ### 태그 규칙
 
-| 모듈 | 태그 형식 | 예 |
-|---|---|---|
-| 루트 (`common-module`) | `v<버전>` | `v0.0.1` |
-| 하위 모듈 | `<모듈명>-v<버전>` | `common-monitoring-v0.1.0` |
+태그 형식은 `<모듈명>-v<버전>` 입니다 (예: `common-monitoring-v0.1.0`).
+루트 프로젝트(`common-module`)는 배포하지 않습니다.
+
+### 현재 버전
+
+**마지막 태그와 GitHub Packages 에 배포된 최신 버전 중 큰 값**을 현재 버전으로 봅니다.
+태그가 빠져 있어도 이미 배포된 버전을 다시 올리지 않습니다 (스크립트가 경고를 출력합니다).
 
 ### 변경 감지 기준
 
-모듈별 마지막 태그 이후의 커밋 중, 아래 경로를 건드린 커밋만 봅니다.
+모듈별 마지막 태그 이후의 커밋 중, **해당 모듈 디렉토리**(`common-xxx/`)를 건드린 커밋만 봅니다.
 
-- 해당 모듈 디렉토리 (루트는 `src/`, 하위 모듈은 `common-xxx/`)
-- 공통 빌드 파일: `build.gradle`, `settings.gradle`, `gradle.properties`, `gradle/`, `gradlew`
-  → 이 파일들이 바뀌면 **모든 모듈**이 대상이 됩니다
+공통 빌드 파일(`build.gradle`, `settings.gradle`, `gradle.properties`, `gradle/`) 변경으로는 배포되지 않습니다.
+Spring Boot 버전 업처럼 모든 모듈을 다시 배포해야 하면 [수동 배포](#수동-배포)로 대상 모듈을 지정합니다.
 
 모듈 목록은 `settings.gradle` 의 `include` 에서 자동으로 읽으므로, 모듈을 추가해도 CI 를 수정할 필요가 없습니다.
 
@@ -275,16 +290,16 @@ scope 는 이력을 읽기 쉽게 하는 용도로 쓰면 됩니다.
 ```
 feat(monitoring): 공통 태그에 env 추가          → common-monitoring 만 minor
 fix(core): ErrorCode 메시지 오타 수정            → common-core 만 patch
-chore: 의존성 정리 (build.gradle 수정)           → 배포 안 함
-fix: Spring Boot 업그레이드 (build.gradle 수정)  → 모든 모듈 patch
+feat: common-web 모듈 추가 (settings.gradle 수정)  → common-web 만 minor
+fix: Spring Boot 업그레이드 (build.gradle 만 수정)  → 배포 안 함 (필요하면 수동 배포)
 ```
 
 ### 배포 흐름
 
 1. 모듈별 배포 계획 계산 (새 버전, 태그)
 2. `./gradlew build` 로 전체 빌드와 테스트
-3. 바뀐 모듈만 `publish`
-4. 배포에 성공한 모듈만 태그와 GitHub Release 생성 (노트에는 해당 모듈 경로의 커밋만 포함)
+3. 바뀐 모듈을 **하나씩** `publish` 하고, 성공한 모듈은 바로 태그와 GitHub Release 생성 (노트에는 해당 모듈 경로의 커밋만 포함)
+4. 한 모듈이 실패해도 나머지 모듈은 계속 배포하고, 마지막에 실패한 모듈을 표시하며 워크플로를 실패 처리
 
 배포하지 않는 모듈도 현재 버전을 Gradle 에 전달하므로, 모듈 간 의존(`api project(':common-core')`)이
 POM 에 올바른 버전으로 기록됩니다.
@@ -306,8 +321,8 @@ Git Bash 에서:
 
 ```bash
 bash .github/scripts/release-plan.sh auto
-cat release-plan.txt gradle-args.txt
-rm release-plan.txt gradle-args.txt
+cat release-plan.txt version-args.txt
+rm release-plan.txt version-args.txt
 ```
 
 로컬 Maven 저장소에 배포해서 서비스에서 테스트하려면:
@@ -320,7 +335,7 @@ rm release-plan.txt gradle-args.txt
 
 ### 주의
 
-- GitHub Packages 는 **같은 버전을 다시 올릴 수 없습니다**. 태그를 지우고 재배포하면 실패합니다.
+- GitHub Packages 는 **같은 버전을 다시 올릴 수 없습니다**. 태그는 지우지 않습니다.
 - 아직 한 번도 배포되지 않은 모듈에 다른 모듈이 의존하면 POM 이 `0.0.0` 을 가리킬 수 있습니다
   (스크립트가 경고를 출력합니다). 처음에는 관련 모듈을 함께 배포하세요.
 
