@@ -89,7 +89,8 @@ dependencies {
 | `code()` | `"COUPON4040"` | 응답 JSON 의 `code` 필드 |
 | `status()` | `HttpStatus.NOT_FOUND` | HTTP 상태 코드, 응답 JSON 의 `status` 필드 (`value()` 로 404) |
 
-- code 형식: `{도메인 접두사}{HTTP 상태 3자리}{순번 1자리}`, 전부 대문자 (`^[A-Z]+\d{4}$`)
+- code 형식: `{도메인 접두사}{HTTP 상태 3자리}{순번 0~2자리}`, 전부 대문자 (`^[A-Z]+(\d{3})\d{0,2}$`)
+  - 예: `COUPON404`, `COUPON4040`, `COUPON40401`
 - code 안의 상태 3자리는 `status().value()` 와 같아야 합니다
 - `HttpStatus` 는 Spring 의 `org.springframework.http.HttpStatus` 입니다
 
