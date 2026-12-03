@@ -53,11 +53,16 @@ com.msa.common.event
 │   ├── ExampleEvent         도메인 공통 인터페이스 (aggregateType, aggregateUuid 고정)
 │   ├── ExampleEventType     eventType 상수
 │   └── ExampleCreatedEvent  payload record
-└── live               라이브 이벤트
-    ├── LiveEvent, LiveEventType
-    ├── LiveProduct                    라이브 상품 (productUuid, productOptionUuid)
-    ├── LiveCancelReason, LiveEndReason 취소/종료 사유 상수
-    └── Live...Event                   payload record 7개
+├── live               라이브 이벤트
+│   ├── LiveEvent, LiveEventType
+│   ├── LiveProduct                    라이브 상품 (productUuid, productOptionUuid)
+│   ├── LiveCancelReason, LiveEndReason 취소/종료 사유 상수
+│   └── Live...Event                   payload record 7개
+└── coupon             쿠폰 이벤트
+    ├── CouponEvent, CouponEventType
+    ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
+    ├── CouponDeactivateReason         비활성화 사유 상수
+    └── Coupon...Event                 payload record 3개
 ```
 
 ## 라이브 이벤트
@@ -73,6 +78,16 @@ com.msa.common.event
 | `LiveCanceled` | `LiveCanceledEvent` | 알림, 검색 | 라이브 취소 (`LiveCancelReason`) |
 | `LiveEnded` | `LiveEndedEvent` | 검색 | 방송 종료 (`LiveEndReason`) |
 | `LiveCouponUnlocked` | `LiveCouponUnlockedEvent` | 라이브 소켓 | 누적 접속자 조건 도달로 쿠폰 언락 |
+
+## 쿠폰 이벤트
+
+토픽은 모두 `coupon.events`, key 는 `shopCouponUuid` (쇼핑몰 쿠폰 발행) 다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `CouponUpdated` | `CouponUpdatedEvent` | 라이브, 숏폼 | 쿠폰 발행 수정 (쿠폰명·설명, 수량, 인당 제한, 발급 기간). `totalQuantity` 가 null 이면 무제한 |
+| `CouponDeactivated` | `CouponDeactivatedEvent` | 라이브 | 발행 비활성화·삭제·기간 만료 (`CouponType`, `CouponDeactivateReason`). 이미 받은 쿠폰은 계속 사용 가능 |
+| `CouponExpiring` | `CouponExpiringEvent` | 알림 | 사용자 쿠폰 만료 임박 |
 
 ## 이벤트 추가 방법
 
