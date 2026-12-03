@@ -15,7 +15,7 @@ implementation 'com.teamon5:common-event:<version>'
 ## Envelope 과 Payload
 
 - **Payload**: 이벤트 내용물. 이벤트마다 다르며 도메인 패키지에 record 로 추가한다.
-- **Envelope**: 모든 이벤트에 공통으로 붙는 송장. `eventId`, `eventType`, `aggregateType`, `aggregateUuid`, `schemaVersion`, `occurredAt`
+- **Envelope**: 모든 이벤트에 공통으로 붙는 송장. `eventId`, `eventType`, `aggregateType`, `aggregateUuid`, `occurredAt`
 
 받는 쪽은 payload 를 열기 전에 envelope 만 보고 중복 확인(`eventId`)과 분기(`eventType`)를 한다.
 
@@ -37,7 +37,7 @@ implementation 'com.teamon5:common-event:<version>'
 }
 ```
 
-envelope 의 `eventType`, `aggregateType`, `aggregateUuid` 는 payload 에서 채워진다. `schemaVersion` 은 `EventEnvelope.of(payload, schemaVersion)` 로 직접 넣는다.
+envelope 의 `eventType`, `aggregateType`, `aggregateUuid` 는 payload 에서 채워진다.
 
 ## 패키지 구조
 
@@ -46,18 +46,37 @@ com.msa.common.event
 ├── EventEnvelope      송장 + payload
 ├── EventPayload       payload 가 구현할 인터페이스
 ├── AggregateType      LIVE, COUPON, PRODUCT, ORDER, PAYMENT, SHOP, USER, EXAMPLE
-├── EventTopics        토픽 이름 상수 (예: example.updated)
+├── EventTopics        토픽 이름 상수 (도메인당 하나)
 ├── EventErrorCode     직렬화/역직렬화 실패 코드
 ├── EventJson          String(JSON) 변환
-└── example            도메인 패키지 예시
-    ├── ExampleEvent         도메인 공통 인터페이스 (aggregateType, aggregateUuid 고정)
-    ├── ExampleEventType     eventType 상수
-    └── ExampleCreatedEvent  payload record
+├── example            도메인 패키지 예시
+│   ├── ExampleEvent         도메인 공통 인터페이스 (aggregateType, aggregateUuid 고정)
+│   ├── ExampleEventType     eventType 상수
+│   └── ExampleCreatedEvent  payload record
+└── live               라이브 이벤트
+    ├── LiveEvent, LiveEventType
+    ├── LiveProduct                    라이브 상품 (productUuid, productOptionUuid)
+    ├── LiveCancelReason, LiveEndReason 취소/종료 사유 상수
+    └── Live...Event                   payload record 7개
 ```
+
+## 라이브 이벤트
+
+토픽은 모두 `live.events`, key 는 `liveUuid` 다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `LiveCreated` | `LiveCreatedEvent` | 알림, 검색 | 라이브 생성 |
+| `LiveUpdated` | `LiveUpdatedEvent` | 알림, 검색 | 라이브 정보, 상품, 쿠폰 수정 (변경 후 전체 목록) |
+| `LiveStartScheduled` | `LiveStartScheduledEvent` | 알림 | 시작 예정 시각 도달 |
+| `LiveStarted` | `LiveStartedEvent` | 알림, 검색, 라이브 소켓 | 방송 시작 |
+| `LiveCanceled` | `LiveCanceledEvent` | 알림, 검색 | 라이브 취소 (`LiveCancelReason`) |
+| `LiveEnded` | `LiveEndedEvent` | 검색 | 방송 종료 (`LiveEndReason`) |
+| `LiveCouponUnlocked` | `LiveCouponUnlockedEvent` | 라이브 소켓 | 누적 접속자 조건 도달로 쿠폰 언락 |
 
 ## 이벤트 추가 방법
 
-도메인 패키지는 `example` 패키지와 같은 구조로 만든다. 아래는 live 도메인에 첫 이벤트를 추가하는 예시다.
+도메인 패키지는 `example`, `live` 패키지와 같은 구조로 만든다. 아래는 live 패키지의 코드다.
 
 1. 도메인 공통 인터페이스 (도메인 패키지가 없을 때 한 번만)
 
@@ -66,7 +85,7 @@ package com.msa.common.event.live;
 
 public interface LiveEvent extends EventPayload {
 
-    String liveUuid();
+    UUID liveUuid();
 
     @Override
     default AggregateType aggregateType() {
@@ -75,7 +94,7 @@ public interface LiveEvent extends EventPayload {
 
     @Override
     default String aggregateUuid() {
-        return liveUuid();
+        return liveUuid() == null ? null : liveUuid().toString();
     }
 }
 ```
@@ -96,10 +115,12 @@ public final class LiveEventType {
 
 ```java
 public record LiveCouponUnlockedEvent(
-        String liveUuid,
-        String couponUuid,
+        UUID liveUuid,
+        UUID shopUuid,
+        UUID couponUuid,
         int unlockViewerCount,
-        Instant unlockedAt
+        int cumulativeViewerCount,
+        LocalDateTime unlockedAt
 ) implements LiveEvent {
 
     @Override
@@ -123,11 +144,15 @@ public static final String LIVE_EVENTS = "live.events";
 | 예시 | `example.updated` | `ExampleCreated` |
 | 위치 | `EventTopics` | `{도메인}EventType` |
 
+토픽은 이벤트마다 나누지 않고 도메인당 하나로 둔다. Kafka 는 같은 파티션 안에서만 순서를 보장하므로, 토픽이 나뉘면 같은 aggregate 의 이벤트 순서가 어긋날 수 있다 (예: `LiveEnded` 를 `LiveStarted` 보다 먼저 처리).
+받는 쪽은 도메인 토픽을 구독하고 `eventType` 으로 필요한 이벤트만 처리한다.
+
 ### payload 작성 규칙
 
 - record 로 작성한다 (불변).
-- 식별자는 uuid(String) 만 노출한다. 내부 Long id 는 넣지 않는다.
-- 금액은 `long`, 시간은 `Instant` 를 쓴다.
+- 식별자는 uuid(`UUID` 또는 String) 만 노출한다. 내부 Long id 는 넣지 않는다.
+- 금액은 `long` 을 쓴다.
+- 시간은 ISO-8601 문자열로 나간다. `LocalDateTime` 은 시간대 없이 나가므로 (`2026-12-03T19:00:00`) 발행과 수신이 같은 시간대(KST)를 기준으로 한다.
 - 클래스명은 `{과거형 이벤트명}Event`, eventType 값은 Event 를 뺀 이름이다. (`LiveCouponUnlockedEvent` → `"LiveCouponUnlocked"`)
 - 값이 늘어날 수 있는 상태 값(종료 사유 등)은 enum 대신 String 으로 둔다. 받는 쪽이 모르는 값이 와도 역직렬화가 깨지지 않는다.
 
@@ -154,7 +179,7 @@ Outbox Relay 는 저장된 JSON 을 그대로 보낸다. 메시지 key 는 `aggr
 kafkaTemplate.send(EventTopics.EXAMPLE_EVENTS, outbox.aggregateUuid(), outbox.payload());
 ```
 
-`EventEnvelope.of(payload, schemaVersion, occurredAt)` 로 발생 시각을 지정할 수 있다.
+`EventEnvelope.of(payload, occurredAt)` 로 발생 시각을 지정할 수 있다.
 
 ## 수신
 
@@ -191,10 +216,6 @@ JSON 의 eventType 과 다른 payload 타입으로 `fromJson` 하면 `EVENT_DESE
 ## 변경 규칙
 
 - 필드 추가는 하위 호환이다. 받는 쪽은 모르는 필드를 무시한다.
-- 필드 삭제, 이름 변경, 타입 변경은 발행 시 넣는 schemaVersion 을 올리고 팀에 공유한다.
-
-```java
-EventEnvelope.of(payload, 2);
-```
+- 필드 삭제, 이름 변경, 타입 변경은 하위 호환이 깨진다. 팀에 먼저 공유하고, 받는 쪽이 모두 새 버전으로 올린 뒤 발행 쪽을 바꾼다.
 
 - `AggregateType` 에 값을 추가하면 그 값으로 발행된 이벤트를 받는 서비스도 새 버전으로 올려야 한다.

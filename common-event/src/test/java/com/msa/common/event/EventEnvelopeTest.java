@@ -23,7 +23,7 @@ class EventEnvelopeTest {
 
     @Test
     void of_는_payload_에서_envelope_값을_채운다() {
-        EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload, 1);
+        EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload);
 
         assertThat(UUID.fromString(envelope.eventId()).toString()).isEqualTo(envelope.eventId());
         assertThat(envelope.eventType()).isEqualTo(ExampleEventType.CREATED);
@@ -35,53 +35,46 @@ class EventEnvelopeTest {
 
     @Test
     void of_는_호출마다_다른_eventId_를_만든다() {
-        assertThat(EventEnvelope.of(payload, 1).eventId()).isNotEqualTo(EventEnvelope.of(payload, 1).eventId());
+        assertThat(EventEnvelope.of(payload).eventId()).isNotEqualTo(EventEnvelope.of(payload).eventId());
     }
 
     @Test
-    void schemaVersion_은_넣은_값이고_kafkaKey_는_aggregateUuid_다() {
-        EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload, 2);
+    void kafkaKey_는_aggregateUuid_다() {
+        EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(payload);
 
-        assertThat(envelope.schemaVersion()).isEqualTo(2);
         assertThat(envelope.kafkaKey()).isEqualTo(envelope.aggregateUuid());
     }
 
     @Test
     void occurredAt_을_지정할_수_있다() {
-        assertThat(EventEnvelope.of(payload, 1, NOW).occurredAt()).isEqualTo(NOW);
+        assertThat(EventEnvelope.of(payload, NOW).occurredAt()).isEqualTo(NOW);
     }
 
     @Test
     void payload_가_null_이면_예외() {
-        assertInvalidInput(() -> EventEnvelope.of(null, 1));
+        assertInvalidInput(() -> EventEnvelope.of(null));
     }
 
     @Test
     void occurredAt_이_null_이면_예외() {
-        assertInvalidInput(() -> EventEnvelope.of(payload, 1, null));
+        assertInvalidInput(() -> EventEnvelope.of(payload, null));
     }
 
     @Test
     void aggregateUuid_가_null_이면_예외() {
-        assertInvalidInput(() -> EventEnvelope.of(new ExampleCreatedEvent(null, "shop", "예시", 10_000L, "READY", NOW), 1));
+        assertInvalidInput(() -> EventEnvelope.of(new ExampleCreatedEvent(null, "shop", "예시", 10_000L, "READY", NOW)));
     }
 
     @Test
     void 필수_값이_null_이면_예외() {
-        assertInvalidInput(() -> new EventEnvelope<>(null, ExampleEventType.CREATED, AggregateType.EXAMPLE, EXAMPLE_UUID, 1, NOW, payload));
-        assertInvalidInput(() -> new EventEnvelope<>("id", null, AggregateType.EXAMPLE, EXAMPLE_UUID, 1, NOW, payload));
-        assertInvalidInput(() -> new EventEnvelope<>("id", ExampleEventType.CREATED, null, EXAMPLE_UUID, 1, NOW, payload));
-    }
-
-    @Test
-    void schemaVersion_이_1_미만이면_예외() {
-        assertInvalidInput(() -> new EventEnvelope<>("id", ExampleEventType.CREATED, AggregateType.EXAMPLE, EXAMPLE_UUID, 0, NOW, payload));
-        assertInvalidInput(() -> EventEnvelope.of(payload, 0));
+        assertInvalidInput(() -> new EventEnvelope<>(null, ExampleEventType.CREATED, AggregateType.EXAMPLE, EXAMPLE_UUID, NOW, payload));
+        assertInvalidInput(() -> new EventEnvelope<>("id", null, AggregateType.EXAMPLE, EXAMPLE_UUID, NOW, payload));
+        assertInvalidInput(() -> new EventEnvelope<>("id", ExampleEventType.CREATED, null, EXAMPLE_UUID, NOW, payload));
     }
 
     @Test
     void eventType_이_payload_와_다르면_예외() {
-        assertInvalidInput(() -> new EventEnvelope<>("id", "Other", AggregateType.EXAMPLE, EXAMPLE_UUID, 1, NOW, payload));
+        assertInvalidInput(() -> new EventEnvelope<>("id", "Other", AggregateType.EXAMPLE, EXAMPLE_UUID, NOW, payload));
     }
 
     private void assertInvalidInput(Runnable action) {
