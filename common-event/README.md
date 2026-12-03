@@ -58,11 +58,15 @@ com.msa.common.event
 │   ├── LiveProduct                    라이브 상품 (productUuid, productOptionUuid)
 │   ├── LiveCancelReason, LiveEndReason 취소/종료 사유 상수
 │   └── Live...Event                   payload record 7개
-└── coupon             쿠폰 이벤트
-    ├── CouponEvent, CouponEventType
-    ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
-    ├── CouponDeactivateReason         비활성화 사유 상수
-    └── Coupon...Event                 payload record 3개
+├── coupon             쿠폰 이벤트
+│   ├── CouponEvent, CouponEventType
+│   ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
+│   ├── CouponDeactivateReason         비활성화 사유 상수
+│   └── Coupon...Event                 payload record 3개
+└── shop               쇼핑몰 이벤트
+    ├── ShopEvent, ShopEventType
+    ├── ShopStatus                     쇼핑몰 상태 상수 (PENDING, ACTIVE, INACTIVE, SUSPENDED)
+    └── Shop...Event                   payload record 6개
 ```
 
 ## 라이브 이벤트
@@ -88,6 +92,19 @@ com.msa.common.event
 | `CouponUpdated` | `CouponUpdatedEvent` | 라이브, 숏폼 | 쿠폰 발행 수정 (쿠폰명·설명, 수량, 인당 제한, 발급 기간). `totalQuantity` 가 null 이면 무제한 |
 | `CouponDeactivated` | `CouponDeactivatedEvent` | 라이브 | 발행 비활성화·삭제·기간 만료 (`CouponType`, `CouponDeactivateReason`). 이미 받은 쿠폰은 계속 사용 가능 |
 | `CouponExpiring` | `CouponExpiringEvent` | 알림 | 사용자 쿠폰 만료 임박 |
+
+## 쇼핑몰 이벤트
+
+토픽은 모두 `shop.events`, key 는 `shopUuid` 다. 구독·초대 이벤트도 같은 key 라 같은 쇼핑몰의 이벤트는 모두 순서가 보장된다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `ShopCreated` | `ShopCreatedEvent` | 관리자, 검색, Read DB | 쇼핑몰 개설 신청 (최초 상태 `PENDING`) |
+| `ShopUpdated` | `ShopUpdatedEvent` | 라이브, 숏폼, 검색, Read DB | 이름, 소개, 로고, 배너 수정. `updatedAt` 보다 오래된 이벤트는 반영하지 않는다 |
+| `ShopStatusChanged` | `ShopStatusChangedEvent` | 라이브, 숏폼, 상품, 검색, 알림, Read DB | 승인, 정지, 운영 중단 (`ShopStatus`, 변경 전·후 상태) |
+| `ShopSubscribed` | `ShopSubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 |
+| `ShopUnsubscribed` | `ShopUnsubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 취소 |
+| `ShopStaffInvited` | `ShopStaffInvitedEvent` | 알림 | 직원 초대 |
 
 ## 이벤트 추가 방법
 
