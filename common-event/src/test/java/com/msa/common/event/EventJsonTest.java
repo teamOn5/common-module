@@ -25,7 +25,7 @@ class EventJsonTest {
     private final JsonMapper reader = JsonMapper.builder().build();
 
     private final EventEnvelope<ExampleCreatedEvent> envelope = EventEnvelope.of(
-            new ExampleCreatedEvent(EXAMPLE_UUID, SHOP_UUID, "예시", 10_000L, "READY", CREATED_AT), 1, CREATED_AT);
+            new ExampleCreatedEvent(EXAMPLE_UUID, SHOP_UUID, "예시", 10_000L, "READY", CREATED_AT), CREATED_AT);
 
     @Test
     void toJson_후_fromJson_하면_값이_같다() {
@@ -39,7 +39,7 @@ class EventJsonTest {
     void 나노초가_있는_시간도_왕복된다() {
         Instant precise = Instant.parse("2026-11-30T10:15:30.123456789Z");
         EventEnvelope<ExampleCreatedEvent> origin = EventEnvelope.of(
-                new ExampleCreatedEvent(EXAMPLE_UUID, SHOP_UUID, "예시", 1L, "OPEN", precise), 2, precise);
+                new ExampleCreatedEvent(EXAMPLE_UUID, SHOP_UUID, "예시", 1L, "OPEN", precise), precise);
 
         assertThat(EventJson.fromJson(EventJson.toJson(origin), ExampleCreatedEvent.class)).isEqualTo(origin);
     }
@@ -58,7 +58,7 @@ class EventJsonTest {
         JsonNode root = reader.readTree(EventJson.toJson(envelope));
 
         assertThat(root.propertyNames()).containsExactlyInAnyOrder(
-                "eventId", "eventType", "aggregateType", "aggregateUuid", "schemaVersion", "occurredAt", "payload");
+                "eventId", "eventType", "aggregateType", "aggregateUuid", "occurredAt", "payload");
         assertThat(root.get("aggregateType").asString()).isEqualTo("EXAMPLE");
     }
 

@@ -11,7 +11,6 @@ public record EventEnvelope<T extends EventPayload>(
         String eventType,
         AggregateType aggregateType,
         String aggregateUuid,
-        int schemaVersion,
         Instant occurredAt,
         T payload
 ) {
@@ -23,26 +22,22 @@ public record EventEnvelope<T extends EventPayload>(
         requireText(aggregateUuid, "aggregateUuid");
         requireNonNull(occurredAt, "occurredAt");
         requireNonNull(payload, "payload");
-        if (schemaVersion < 1) {
-            throw invalid("schemaVersion 은 1 이상이어야 합니다: " + schemaVersion);
-        }
         if (!eventType.equals(payload.eventType())) {
             throw invalid("eventType '" + eventType + "' 이 payload 의 eventType '" + payload.eventType() + "' 과 다릅니다.");
         }
     }
 
-    public static <T extends EventPayload> EventEnvelope<T> of(T payload, int schemaVersion) {
-        return of(payload, schemaVersion, Instant.now());
+    public static <T extends EventPayload> EventEnvelope<T> of(T payload) {
+        return of(payload, Instant.now());
     }
 
-    public static <T extends EventPayload> EventEnvelope<T> of(T payload, int schemaVersion, Instant occurredAt) {
+    public static <T extends EventPayload> EventEnvelope<T> of(T payload, Instant occurredAt) {
         requireNonNull(payload, "payload");
         return new EventEnvelope<>(
                 UUID.randomUUID().toString(),
                 payload.eventType(),
                 payload.aggregateType(),
                 payload.aggregateUuid(),
-                schemaVersion,
                 occurredAt,
                 payload
         );
