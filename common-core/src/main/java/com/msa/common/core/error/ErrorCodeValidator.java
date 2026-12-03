@@ -3,13 +3,14 @@ package com.msa.common.core.error;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.http.HttpStatus;
 
 public final class ErrorCodeValidator {
 
-    private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Z]+\\d{4}$");
+    private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Z]+(\\d{3})\\d{0,2}$");
     private static final int MIN_STATUS = 400;
     private static final int MAX_STATUS = 599;
 
@@ -24,7 +25,8 @@ public final class ErrorCodeValidator {
             String code = errorCode.code();
             HttpStatus status = errorCode.status();
 
-            if (code == null || !CODE_PATTERN.matcher(code).matches()) {
+            Matcher matcher = code == null ? null : CODE_PATTERN.matcher(code);
+            if (matcher == null || !matcher.matches()) {
                 throw new IllegalStateException(
                         name + ": code '" + code + "' 가 형식 " + CODE_PATTERN.pattern() + " 에 맞지 않습니다.");
             }
@@ -35,7 +37,7 @@ public final class ErrorCodeValidator {
                 throw new IllegalStateException(name + ": status " + status.value() + " 가 "
                         + MIN_STATUS + "~" + MAX_STATUS + " 범위를 벗어났습니다.");
             }
-            int statusInCode = Integer.parseInt(code.substring(code.length() - 4, code.length() - 1));
+            int statusInCode = Integer.parseInt(matcher.group(1));
             if (statusInCode != status.value()) {
                 throw new IllegalStateException(name + ": code '" + code + "' 의 상태값 " + statusInCode
                         + " 이 status " + status.value() + " 와 다릅니다.");

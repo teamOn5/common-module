@@ -39,7 +39,7 @@
 - 외부 의존성은 `spring-web` (`HttpStatus`) 하나만 `api` 로 둔다. Lombok 은 제외한다.
 - 에러 코드
   - `ErrorCode`: `HttpStatus status()` (Spring), `String code()`, `String message()`
-  - code 형식: `{도메인 접두사}{HTTP 상태 3자리}{순번 1자리}`, 전부 대문자, `^[A-Z]+\d{4}$`
+  - code 형식: `{도메인 접두사}{HTTP 상태 3자리}{순번 0~2자리}`, 전부 대문자, `^[A-Z]+(\d{3})\d{0,2}$`
   - code 안의 상태 3자리 = `status().value()`, status 는 400~599
   - 각 서비스의 ErrorCode enum 테스트에서 `ErrorCodeValidator.validate(XxxErrorCode.values())` 로 검증한다.
 - 예외는 `BusinessException` 하나로 통일한다 (종류별 예외 클래스 금지).

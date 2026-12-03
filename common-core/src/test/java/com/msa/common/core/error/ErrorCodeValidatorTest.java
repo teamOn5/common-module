@@ -34,7 +34,25 @@ class ErrorCodeValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"coupon4040", "COUPON404", "COUPON40400", "COUPON_4040", "4040", "COUPON 4040", ""})
+    @ValueSource(strings = {"COUPON404", "COUPON4040", "COUPON40401"})
+    void code_숫자가_3자리에서_5자리면_통과한다(String code) {
+        ErrorCode[] codes = codes(new TestErrorCode(HttpStatus.NOT_FOUND, code, "메시지"));
+
+        assertThatCode(() -> ErrorCodeValidator.validate(codes)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void code_숫자_앞_3자리를_상태값으로_비교한다() {
+        ErrorCode[] codes = codes(new TestErrorCode(HttpStatus.NOT_FOUND, "COUPON40904", "메시지"));
+
+        assertThatThrownBy(() -> ErrorCodeValidator.validate(codes))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("상태값 409")
+                .hasMessageContaining("다릅니다");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"coupon4040", "COUPON40", "COUPON404001", "COUPON_4040", "4040", "COUPON 4040", ""})
     void code_형식이_틀리면_예외(String code) {
         ErrorCode[] codes = codes(new TestErrorCode(HttpStatus.NOT_FOUND, code, "메시지"));
 
