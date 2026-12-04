@@ -63,10 +63,15 @@ com.msa.common.event
 │   ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
 │   ├── CouponDeactivateReason         비활성화 사유 상수
 │   └── Coupon...Event                 payload record 3개
-└── shop               쇼핑몰 이벤트
-    ├── ShopEvent, ShopEventType
-    ├── ShopStatus                     쇼핑몰 상태 상수 (PENDING, ACTIVE, INACTIVE, SUSPENDED)
-    └── Shop...Event                   payload record 6개
+├── shop               쇼핑몰 이벤트
+│   ├── ShopEvent, ShopEventType
+│   ├── ShopStatus                     쇼핑몰 상태 상수 (PENDING, ACTIVE, INACTIVE, SUSPENDED)
+│   └── Shop...Event                   payload record 6개
+└── order              주문 이벤트
+    ├── OrderEvent, OrderEventType
+    ├── OrderItemLine                  주문 상품 줄
+    ├── AppliedCoupon                  적용 쿠폰
+    └── Order...Event                  payload record 5개
 ```
 
 ## 라이브 이벤트
@@ -105,6 +110,18 @@ com.msa.common.event
 | `ShopSubscribed` | `ShopSubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 |
 | `ShopUnsubscribed` | `ShopUnsubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 취소 |
 | `ShopStaffInvited` | `ShopStaffInvitedEvent` | 알림 | 직원 초대 |
+
+## 주문 이벤트
+
+토픽은 모두 `order.events`, key 는 `orderUuid` 다. 같은 주문의 생성 → 결제 → 취소 요청 → 취소 순서가 보장된다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `OrderCreated` | `OrderCreatedEvent` | 결제, 알림 | 주문 생성 (재고·쿠폰 예약은 주문 생성 중 동기 호출로 처리) |
+| `OrderPaid` | `OrderPaidEvent` | 상품, 쿠폰, 장바구니, 알림, 라이브, 숏폼 | 결제 완료. 재고·쿠폰 확정, 장바구니 삭제, 판매 집계 |
+| `OrderCancelRequested` | `OrderCancelRequestedEvent` | 결제 | 취소 요청. 결제 취소·환불 처리 (재고·쿠폰은 건드리지 않음) |
+| `OrderCanceled` | `OrderCanceledEvent` | 상품, 쿠폰, 알림, 라이브, 숏폼 | 취소 확정. `wasPaid` 로 재고 예약 해제/복원 구분, `canceledItems`·`restoredCoupons` 만 복구 |
+| `OrderDeliveryUpdated` | `OrderDeliveryUpdatedEvent` | 알림 | 쇼핑몰별(`orderShopUuid`) 배송 상태 변경 |
 
 ## 이벤트 추가 방법
 
