@@ -67,6 +67,9 @@ com.msa.common.event
 │   ├── ShopEvent, ShopEventType
 │   ├── ShopStatus                     쇼핑몰 상태 상수 (PENDING, ACTIVE, INACTIVE, SUSPENDED)
 │   └── Shop...Event                   payload record 6개
+├── product            상품 이벤트
+│   ├── ProductEvent, ProductEventType
+│   └── Product...Event                payload record 4개
 └── order              주문 이벤트
     ├── OrderEvent, OrderEventType
     ├── OrderItemLine                  주문 상품 줄
@@ -110,6 +113,17 @@ com.msa.common.event
 | `ShopSubscribed` | `ShopSubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 |
 | `ShopUnsubscribed` | `ShopUnsubscribedEvent` | 알림, 검색, Read DB | 쇼핑몰 구독 취소 |
 | `ShopStaffInvited` | `ShopStaffInvitedEvent` | 알림 | 직원 초대 |
+
+## 상품 이벤트
+
+토픽은 모두 `product.events`, key 는 `productUuid` 다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `ProductCreated` | `ProductCreatedEvent` | 없음 (검색은 발행 후 인덱스 등록) | 상품 등록 완료 (판매중일 때만 검색 노출) |
+| `ProductUpdated` | `ProductUpdatedEvent` | 회원, 라이브, 숏폼 | 상품 정보 수정. `changedFields` (`ProductUpdateField` 상수) 와 변경 후 전체 정보(`after`) |
+| `ProductDeleted` | `ProductDeletedEvent` | 라이브, 장바구니, 숏폼 | 상품 소프트 삭제 |
+| `ProductSoldOut` | `ProductSoldOutEvent` | 라이브, 장바구니, 숏폼 | 옵션 재고가 0 이 됨 (`allOptionsSoldOut` 으로 전 옵션 품절 여부 구분) |
 
 ## 주문 이벤트
 
