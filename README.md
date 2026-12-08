@@ -15,6 +15,7 @@ MSA 서비스들이 공통으로 사용하는 모듈 모음입니다.
 | `common-web` | 공통 응답 객체, 전역 예외 처리 |
 | `common-monitoring` | Actuator, Micrometer, Prometheus 기본 설정 |
 | `common-event` | Kafka 이벤트 Envelope, JSON 직렬화 |
+| `common-auth` | 게이트웨이 헤더로 현재 사용자 · 역할 검사, `X-Internal-Token` 검증 · 서명 |
 
 > 모든 하위 모듈은 `java-library` 로 빌드되며 Spring Boot 플러그인을 적용하지 않습니다 (bootJar 생성 X).
 
@@ -247,6 +248,107 @@ implementation 'com.teamon5:common-event:<버전>'
 ```
 
 이벤트 추가 방법, 발행·수신 예시는 [common-event/README.md](common-event/README.md) 를 참고합니다.
+
+---
+
+## common-auth
+
+게이트웨이가 넣은 헤더로 현재 사용자와 역할을 다루고, 요청이 게이트웨이(또는 서명한 서비스)를 거쳤는지 `X-Internal-Token` 으로 확인합니다.
+Spring MVC(Servlet) 서비스에서 자동 설정됩니다.
+
+```groovy
+implementation 'com.teamon5:common-auth:<버전>'
+```
+
+### 게이트웨이가 넣는 헤더
+
+| 헤더 | 값 |
+|---|---|
+| `X-Account-Id` | JWT sub (accountUuid). `X-User-Id`, `X-User-UUID` 도 같은 값이지만 이 모듈은 `X-Account-Id` 만 읽는다 |
+| `X-User-Role` | `MEMBER` / `SELLER` / `MANAGER`. 없거나 모르는 값은 `MEMBER` 로 본다 |
+| `X-Internal-Token` | `v1.{발급 epoch 초}.{base64url(무패딩) HMAC-SHA256(secret, "v1
+" + 발급시각 + "
+" + accountId + "
+" + role)}` |
+
+### 현재 사용자 · 역할 검사
+
+```java
+@GetMapping("/api/v1/orders")
+public ResponseEntity<ApiResponse<List<OrderResponse>>> orders(@CurrentUser AuthUser user) {
+    UUID accountId = user.accountId();
+    ...
+}
+
+@GetMapping("/api/v1/lives")
+public ... lives(@CurrentUser(required = false) AuthUser user) { ... }   // 비로그인이면 null
+
+@RequireRole({UserRole.SELLER, UserRole.MANAGER})   // 메서드나 클래스, 메서드가 우선
+@PostMapping("/api/v1/seller/shops/{shopId}/lives")
+public ... create(@CurrentUser AuthUser user, ...) { ... }
+```
+
+| 상황 | 응답 |
+|---|---|
+| `@CurrentUser` 인데 `X-Account-Id` 가 없거나 UUID 가 아님 | 401 `COMMON4010` |
+| `@RequireRole` 역할이 맞지 않음 | 403 `COMMON4030` |
+
+401·403 JSON 은 common-web 의 `GlobalExceptionHandler` 가 만듭니다. 상점 관리자 여부 같은 자원 단위 권한은 각 서비스가 확인합니다.
+
+### X-Internal-Token 검증
+
+```yaml
+common:
+  auth:
+    internal-token:
+      secret: ${INTERNAL_TOKEN_SECRET:}   # 생략하면 환경변수 INTERNAL_TOKEN_SECRET, 게이트웨이와 같은 값 (32바이트 이상)
+      mode: LOG                           # OFF | LOG | ENFORCE
+      max-skew: 60s
+      excluded-paths: /actuator/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/error
+```
+
+| mode | 검증 실패 시 |
+|---|---|
+| `OFF` | 검사하지 않음 |
+| `LOG` (기본) | WARN 로그만 남기고 통과 |
+| `ENFORCE` | 401 `COMMON4010` 으로 막음 |
+
+- 서명에 계정·역할이 들어가므로 토큰을 그대로 둔 채 `X-Account-Id`, `X-User-Role` 을 바꾸면 실패합니다.
+- 비밀 키가 없으면 `LOG` 는 검사하지 않고 기동하며, `ENFORCE` 는 기동에 실패합니다. 32바이트보다 짧은 키도 기동에 실패합니다.
+- 먼저 `LOG` 로 배포해 실패 로그가 없는지 본 뒤 `ENFORCE` 로 바꿉니다.
+
+### 서비스 간 호출에 서명
+
+게이트웨이를 거치지 않는 호출(`/internal/**` 등)은 호출하는 쪽이 서명해야 받는 쪽 `ENFORCE` 를 통과합니다.
+외부 API(결제 등) 호출에는 붙이지 않도록, 서비스 간 호출 클라이언트에만 등록합니다.
+
+RestClient
+
+```java
+RestClient shopClient = RestClient.builder()
+        .baseUrl("http://shop-service")
+        .requestInterceptor(new InternalTokenClientInterceptor(signer))   // signer: InternalTokenSigner 빈
+        .build();
+```
+
+OpenFeign (해당 `@FeignClient(configuration = ...)` 에만 지정)
+
+```java
+public class InternalFeignConfig {
+
+    @Bean
+    RequestInterceptor internalTokenInterceptor(InternalTokenSigner signer) {
+        return template -> signer.sign(header(template, AuthHeaders.ACCOUNT_ID), header(template, AuthHeaders.USER_ROLE))
+                .ifPresent(token -> template.header(AuthHeaders.INTERNAL_TOKEN, token));
+    }
+
+    private static String header(RequestTemplate template, String name) {
+        return template.headers().getOrDefault(name, List.of()).stream().findFirst().orElse(null);
+    }
+}
+```
+
+서명은 나가는 요청의 `X-Account-Id`, `X-User-Role` 값으로 만들고, 없으면 빈 값으로 서명합니다.
 
 ---
 
