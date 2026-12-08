@@ -9,6 +9,8 @@ public final class LiveEventType {
     public static final String CANCELED = "LiveCanceled";
     public static final String ENDED = "LiveEnded";
     public static final String COUPON_UNLOCKED = "LiveCouponUnlocked";
+    public static final String ENTERED = "LiveEntered";
+    public static final String LEFT = "LiveLeft";
 
     private LiveEventType() {
     }
