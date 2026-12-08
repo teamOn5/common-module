@@ -64,6 +64,15 @@
   두 키 모두 등록하고, 기본값은 한 번만 등록되게 한다.
 - Spring Boot 4 는 모듈이 분리되어 클래스 패키지가 바뀐 경우가 많다. 사용 전에 실제 jar 에서 패키지를 확인한다.
 
+### common-auth
+
+- 게이트웨이 헤더(`X-Account-Id`, `X-User-Role`, `X-Internal-Token`)로 현재 사용자 · 역할 검사 · 내부 토큰 검증과 서명을 담당한다.
+  Spring 의존성은 `compileOnly` (`spring-boot-starter-webmvc`, `spring-boot-autoconfigure`), `common-core` 는 `api`.
+- 설정은 `CommonAuthAutoConfiguration` 에서 Servlet 웹 애플리케이션일 때만 등록한다.
+- `X-Internal-Token` 형식은 gateway-server `InternalTokenSigner` 와 같아야 한다. 바꿀 때는 양쪽을 함께 바꾼다.
+- 내부 토큰 서명은 서비스 간 호출 클라이언트에만 붙인다. RestClient · Feign 전역 인터셉터로 등록하지 않는다 (외부 API 로 새지 않게).
+- 만들지 않는 것: JWT 파싱 (게이트웨이 담당), Feign 의존성, 서비스별 자원 권한 검사.
+
 ## 코드 스타일
 
 - 주석은 최소한으로 쓴다. 설명조의 긴 주석, 상수별 Javadoc, `@param` 나열, 빌드 파일/스크립트의 설명 주석을 넣지 않는다.

@@ -1,0 +1,13 @@
+description = '공통 인증 모듈'
+
+dependencies {
+    api project(':common-core')
+
+    compileOnly 'org.springframework.boot:spring-boot-starter-webmvc'
+    compileOnly 'org.springframework.boot:spring-boot-autoconfigure'
+
+    testImplementation project(':common-web')
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
