@@ -57,7 +57,7 @@ com.msa.common.event
 │   ├── LiveEvent, LiveEventType
 │   ├── LiveProduct                    라이브 상품 (productUuid, productOptionUuid)
 │   ├── LiveCancelReason, LiveEndReason 취소/종료 사유 상수
-│   └── Live...Event                   payload record 7개
+│   └── Live...Event                   payload record 9개
 ├── coupon             쿠폰 이벤트
 │   ├── CouponEvent, CouponEventType
 │   ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
@@ -90,6 +90,8 @@ com.msa.common.event
 | `LiveCanceled` | `LiveCanceledEvent` | 알림, 검색 | 라이브 취소 (`LiveCancelReason`) |
 | `LiveEnded` | `LiveEndedEvent` | 검색 | 방송 종료 (`LiveEndReason`) |
 | `LiveCouponUnlocked` | `LiveCouponUnlockedEvent` | 라이브 소켓 | 누적 접속자 조건 도달로 쿠폰 언락 |
+| `LiveEntered` | `LiveEnteredEvent` | 라이브 소켓 | 사용자가 라이브에 입장 (`liveId`, `sessionId`, `userId`, `deviceId`) |
+| `LiveLeft` | `LiveLeftEvent` | 라이브 소켓 | 사용자가 라이브에서 퇴장 (`reason`: `USER_EXIT`) |
 
 ## 쿠폰 이벤트
 

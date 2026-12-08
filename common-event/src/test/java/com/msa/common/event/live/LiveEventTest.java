@@ -25,6 +25,9 @@ class LiveEventTest {
     private static final UUID SHOP_UUID = UUID.fromString("0193b0c1-3333-7000-8000-000000000003");
     private static final UUID SELLER_UUID = UUID.fromString("0193b0c1-4444-7000-8000-000000000004");
     private static final UUID COUPON_UUID = UUID.fromString("0193b0c1-5555-7000-8000-000000000005");
+    private static final UUID SESSION_UUID = UUID.fromString("0193c4d5-8888-7000-8000-000000000008");
+    private static final UUID USER_UUID = UUID.fromString("0193c4d5-9999-7000-8000-000000000009");
+    private static final String DEVICE_ID = "device-1";
     private static final LocalDateTime START = LocalDateTime.parse("2026-12-03T19:00:00");
     private static final LocalDateTime END = LocalDateTime.parse("2026-12-03T20:00:00");
     private static final Instant OCCURRED_AT = Instant.parse("2026-12-03T10:00:00Z");
@@ -42,7 +45,9 @@ class LiveEventTest {
                 new LiveStartedEvent(LIVE_UUID, SHOP_UUID, "쇼핑몰", "라이브", "https://img", "https://play", START, END),
                 new LiveCanceledEvent(LIVE_UUID, SHOP_UUID, "라이브", START, LiveCancelReason.SELLER_CANCELED),
                 new LiveEndedEvent(LIVE_UUID, SHOP_UUID, START, END, LiveEndReason.TIME_LIMIT),
-                new LiveCouponUnlockedEvent(LIVE_UUID, SHOP_UUID, COUPON_UUID, 100, 120, START)
+                new LiveCouponUnlockedEvent(LIVE_UUID, SHOP_UUID, COUPON_UUID, 100, 120, START),
+                new LiveEnteredEvent(LIVE_UUID, SESSION_UUID, USER_UUID, DEVICE_ID),
+                new LiveLeftEvent(LIVE_UUID, SESSION_UUID, USER_UUID, DEVICE_ID, "USER_EXIT")
         );
     }
 
@@ -84,5 +89,19 @@ class LiveEventTest {
 
         assertThat(node.get("liveUuid").asString()).isEqualTo(LIVE_UUID.toString());
         assertThat(node.get("actualStartAt").asString()).isEqualTo("2026-12-03T19:00:00");
+    }
+
+    @Test
+    void LiveEntered_와_LiveLeft_는_확정된_페이로드_키로_나간다() {
+        JsonMapper mapper = JsonMapper.builder().build();
+
+        JsonNode entered = mapper.readTree(EventJson.toJson(EventEnvelope.of(
+                new LiveEnteredEvent(LIVE_UUID, SESSION_UUID, USER_UUID, DEVICE_ID)))).get("payload");
+        JsonNode left = mapper.readTree(EventJson.toJson(EventEnvelope.of(
+                new LiveLeftEvent(LIVE_UUID, SESSION_UUID, USER_UUID, DEVICE_ID, "USER_EXIT")))).get("payload");
+
+        assertThat(entered.propertyNames()).containsExactlyInAnyOrder("liveId", "sessionId", "userId", "deviceId");
+        assertThat(left.propertyNames()).containsExactlyInAnyOrder("liveId", "sessionId", "userId", "deviceId", "reason");
+        assertThat(left.get("reason").asString()).isEqualTo("USER_EXIT");
     }
 }
