@@ -1,19 +1,18 @@
 package com.msa.common.auth.internal;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
-import org.springframework.http.MediaType;
 import org.springframework.http.server.PathContainer;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
+import com.msa.common.auth.AuthErrorResponses;
 import com.msa.common.auth.AuthHeaders;
 import com.msa.common.core.error.CommonErrorCode;
 
@@ -70,23 +69,12 @@ public class InternalTokenFilter extends OncePerRequestFilter implements Ordered
             return;
         }
         log.warn("내부 토큰 검증 실패로 거절: result={} {} {}", result, request.getMethod(), request.getRequestURI());
-        writeUnauthorized(response);
+        AuthErrorResponses.write(response, CommonErrorCode.UNAUTHORIZED, clock.instant());
     }
 
     @Override
     public int getOrder() {
         return ORDER;
-    }
-
-    private void writeUnauthorized(HttpServletResponse response) throws IOException {
-        CommonErrorCode error = CommonErrorCode.UNAUTHORIZED;
-        response.setStatus(error.status().value());
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.getWriter().write("{\"status\":" + error.status().value()
-                + ",\"code\":\"" + error.code()
-                + "\",\"message\":\"" + error.message()
-                + "\",\"data\":null,\"errors\":null,\"timestamp\":\"" + clock.instant() + "\"}");
     }
 
     public enum Mode {
