@@ -71,6 +71,9 @@
 - 설정은 `CommonAuthAutoConfiguration` 에서 Servlet 웹 애플리케이션일 때만 등록한다.
 - `X-Internal-Token` 형식은 gateway-server `InternalTokenSigner` 와 같아야 한다. 바꿀 때는 양쪽을 함께 바꾼다.
 - 내부 토큰 서명은 서비스 간 호출 클라이언트에만 붙인다. RestClient · Feign 전역 인터셉터로 등록하지 않는다 (외부 API 로 새지 않게).
+- `AccessRuleFilter` 는 `InternalTokenFilter` 다음에 실행되어 `AuthContextHolder` 를 채우고 yaml `common.auth.access-rules` 를 처음 맞는 규칙 하나로 적용한다.
+  규칙이 없으면 막지 않는다 (하위 호환). 잘못된 규칙은 기동 실패로 처리하고, 컨텍스트는 `finally` 에서 이전 값으로 되돌린다.
+- 필터의 401·403 JSON 은 `AuthErrorResponses` 로 쓴다 (`ApiResponse` 형식 유지).
 - 만들지 않는 것: JWT 파싱 (게이트웨이 담당), Feign 의존성, 서비스별 자원 권한 검사.
 
 ## 코드 스타일

@@ -15,7 +15,7 @@ MSA 서비스들이 공통으로 사용하는 모듈 모음입니다.
 | `common-web` | 공통 응답 객체, 전역 예외 처리 |
 | `common-monitoring` | Actuator, Micrometer, Prometheus 기본 설정 |
 | `common-event` | Kafka 이벤트 Envelope, JSON 직렬화 |
-| `common-auth` | 게이트웨이 헤더로 현재 사용자 · 역할 검사, `X-Internal-Token` 검증 · 서명 |
+| `common-auth` | 게이트웨이 헤더로 현재 사용자 · 역할 검사 (어노테이션 · yaml 경로 규칙), `X-Internal-Token` 검증 · 서명 |
 
 > 모든 하위 모듈은 `java-library` 로 빌드되며 Spring Boot 플러그인을 적용하지 않습니다 (bootJar 생성 X).
 
@@ -294,6 +294,60 @@ public ... create(@CurrentUser AuthUser user, ...) { ... }
 | `@RequireRole` 역할이 맞지 않음 | 403 `COMMON4030` |
 
 401·403 JSON 은 common-web 의 `GlobalExceptionHandler` 가 만듭니다. 상점 관리자 여부 같은 자원 단위 권한은 각 서비스가 확인합니다.
+
+### 서비스 · AOP 에서 현재 사용자 조회
+
+```java
+AuthUser user = AuthContextHolder.require();                    // 없으면 401 COMMON4010
+Optional<AuthUser> maybe = AuthContextHolder.current();
+Optional<UUID> accountId = AuthContextHolder.currentAccountId();
+```
+
+- `AccessRuleFilter` 가 요청마다 헤더로 채우고 요청이 끝나면 비웁니다. 값은 `@CurrentUser` 와 같습니다.
+- `@Async`, Kafka 컨슈머, 스케줄러(Outbox 등) 스레드에서는 비어 있습니다. 필요한 값은 메서드 인자나 이벤트에 담아 넘깁니다.
+
+### yaml 경로 규칙으로 역할 검사
+
+```yaml
+common:
+  auth:
+    access-rules:
+      - paths: /internal/**, /api/v1/internal/**
+        access: permit-all            # 서비스 간 호출 (계정 헤더 없음)
+      - paths: /api/v1/seller/**
+        roles: SELLER, MANAGER
+      - paths: /api/v1/products/**
+        methods: GET
+        access: permit-all
+      - paths: /api/v1/**
+        access: authenticated         # 로그인만 필요 (역할 무관)
+```
+
+| 항목 | 설명 |
+|---|---|
+| `paths` | Spring `PathPattern` (`/**`, `/{id}`), 쉼표로 여러 개 |
+| `methods` | 생략하면 모든 메서드 |
+| `roles` | `MEMBER` / `SELLER` / `MANAGER` 중 하나라도 맞으면 허용 |
+| `access` | `permit-all` (누구나) 또는 `authenticated` (로그인만). `roles` 와 함께 쓸 수 없음 |
+
+| 상황 | 응답 |
+|---|---|
+| 규칙이 로그인을 요구하는데 `X-Account-Id` 가 없거나 UUID 가 아님 | 401 `COMMON4010` |
+| 로그인은 했지만 역할이 맞지 않음 | 403 `COMMON4030` |
+
+- **위에서부터 처음 맞는 규칙 하나만** 적용합니다. 구체적인 경로를 위에, 넓은 경로를 아래에 둡니다. 기동 시 규칙 목록을 INFO 로그로 출력합니다.
+- 맞는 규칙이 없는 경로는 통과합니다. 규칙을 적지 않으면 동작이 바뀌지 않습니다.
+- 역할 · 메서드 · `access` 오타나 `/` 로 시작하지 않는 경로는 기동에 실패합니다.
+- `OPTIONS` 와 `access-rules-excluded-paths` (기본 `/actuator/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/error`) 는 검사하지 않습니다.
+- 경로는 Spring MVC 와 같은 방식으로 해석합니다 (컨텍스트 경로 제외, 퍼센트 인코딩 해제, `;` 파라미터 무시).
+- `@RequireRole` 과 함께 쓰면 둘 다 통과해야 합니다.
+- 401·403 JSON 은 필터가 `ApiResponse` 형식으로 직접 씁니다.
+
+적용 체크리스트
+
+1. **`/internal/**` 같은 서비스 간 호출 경로를 `permit-all` 로 맨 위에 둔다.** 내부 호출에는 계정 헤더가 없어 넓은 규칙에 걸리면 401 이 됩니다.
+2. **기존 컨트롤러 테스트에 헤더를 넣거나 테스트에서 규칙을 끈다** (`common.auth.access-rules-enabled: false`).
+3. **헤더 위조를 막는 것은 `internal-token.mode: ENFORCE` 부터다.** `LOG` · `OFF` 에서는 서비스 포트로 직접 `X-User-Role: MANAGER` 를 보내면 규칙을 통과하므로 기동 시 WARN 로그를 남깁니다.
 
 ### X-Internal-Token 검증
 
