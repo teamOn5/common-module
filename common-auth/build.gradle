@@ -5,9 +5,15 @@ dependencies {
 
     compileOnly 'org.springframework.boot:spring-boot-starter-webmvc'
     compileOnly 'org.springframework.boot:spring-boot-autoconfigure'
+    // feign-core 는 Spring Boot BOM 에 없어 서비스들과 같은 Spring Cloud BOM 으로 버전을 맞춘다.
+    // compileOnly 라 배포 POM 에 들어가지 않고 서비스에 Feign 을 강제하지 않는다.
+    compileOnly platform('org.springframework.cloud:spring-cloud-dependencies:2025.1.4')
+    compileOnly 'io.github.openfeign:feign-core'
 
     testImplementation project(':common-web')
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc'
     testImplementation 'org.springframework.boot:spring-boot-starter-validation'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation platform('org.springframework.cloud:spring-cloud-dependencies:2025.1.4')
+    testImplementation 'io.github.openfeign:feign-core'
 }
