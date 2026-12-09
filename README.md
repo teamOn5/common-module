@@ -388,21 +388,27 @@ RestClient shopClient = RestClient.builder()
 OpenFeign (해당 `@FeignClient(configuration = ...)` 에만 지정)
 
 ```java
-public class InternalFeignConfig {
+public class InternalFeignConfig {            // @Configuration 을 붙이지 않는다 (붙이면 모든 FeignClient 에 적용됨)
 
     @Bean
-    RequestInterceptor internalTokenInterceptor(InternalTokenSigner signer) {
-        return template -> signer.sign(header(template, AuthHeaders.ACCOUNT_ID), header(template, AuthHeaders.USER_ROLE))
-                .ifPresent(token -> template.header(AuthHeaders.INTERNAL_TOKEN, token));
-    }
-
-    private static String header(RequestTemplate template, String name) {
-        return template.headers().getOrDefault(name, List.of()).stream().findFirst().orElse(null);
+    InternalTokenFeignInterceptor internalTokenFeignInterceptor(InternalTokenSigner signer) {
+        return new InternalTokenFeignInterceptor(signer);
     }
 }
+
+@FeignClient(name = "shop-service", configuration = InternalFeignConfig.class)
+public interface ShopFeignClient { ... }
 ```
 
-서명은 나가는 요청의 `X-Account-Id`, `X-User-Role` 값으로 만들고, 없으면 빈 값으로 서명합니다.
+common-auth 는 Feign 을 `compileOnly` 로만 쓰므로, Feign 을 쓰는 서비스에 이미 있는 `spring-cloud-starter-openfeign` 으로 동작합니다.
+
+#### 사용자 헤더는 `X-Account-Id` / `X-User-Role` 로 통일
+
+- 서명은 나가는 요청의 `X-Account-Id`, `X-User-Role` 값으로 만듭니다. 다른 이름의 헤더(`X-User-Id`, `X-User-UUID` 등)는 서명 대상이 아니라 위조를 막지 못하므로 쓰지 않습니다.
+- 나가는 요청에 `X-Account-Id` 가 없으면 현재 요청 사용자(`AuthContextHolder`)의 계정 · 역할을 자동으로 채웁니다. 호출 코드에서 헤더를 넣을 필요가 없습니다.
+- 직접 넣은 `X-Account-Id` 가 있으면 그 값을 그대로 쓰고 그 값으로 서명합니다.
+- 현재 사용자가 없으면(익명 요청, `@Async` · Kafka 컨슈머 · 스케줄러) 빈 계정으로 서명합니다. 비동기 스레드에서 사용자를 넘겨야 하면 `X-Account-Id` 를 직접 넣습니다.
+- 비밀 키가 없으면 토큰은 붙이지 않고 계정 헤더만 채웁니다.
 
 ---
 
