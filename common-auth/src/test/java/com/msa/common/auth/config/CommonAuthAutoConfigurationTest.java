@@ -6,10 +6,14 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import com.msa.common.auth.AccessRule;
 import com.msa.common.auth.AccessRuleFilter;
+import com.msa.common.auth.internal.InternalFeignConfig;
+import com.msa.common.auth.internal.InternalTokenFeignInterceptor;
 import com.msa.common.auth.internal.InternalTokenFilter;
 import com.msa.common.core.type.UserRole;
 import com.msa.common.auth.internal.InternalTokenSigner;
@@ -89,5 +93,37 @@ class CommonAuthAutoConfigurationTest {
     void 비밀_키가_32바이트보다_짧으면_기동하지_않는다() {
         runner.withPropertyValues("common.auth.internal-token.secret=short")
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void Feign_이_있으면_전역_서명_인터셉터를_등록한다() {
+        runner.run(context -> assertThat(context).hasSingleBean(InternalTokenFeignInterceptor.class)
+                .hasBean("internalTokenFeignGlobalInterceptor"));
+    }
+
+    @Test
+    void Feign_전역_서명은_속성으로_끌_수_있다() {
+        runner.withPropertyValues("common.auth.internal-token.feign.enabled=false")
+                .run(context -> assertThat(context).doesNotHaveBean(InternalTokenFeignInterceptor.class));
+    }
+
+    @Test
+    void Feign_이_없으면_등록하지_않고_기동한다() {
+        runner.withClassLoader(new FilteredClassLoader("feign."))
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean("internalTokenFeignGlobalInterceptor"));
+    }
+
+    @Test
+    void InternalFeignConfig_는_지정한_클라이언트_컨텍스트에만_인터셉터를_만든다() {
+        runner.withPropertyValues("common.auth.internal-token.feign.enabled=false").run(parent -> {
+            try (AnnotationConfigApplicationContext client = new AnnotationConfigApplicationContext()) {
+                client.setParent(parent);
+                client.register(InternalFeignConfig.class);
+                client.refresh();
+
+                assertThat(client.getBean(InternalTokenFeignInterceptor.class)).isNotNull();
+                assertThat(parent).doesNotHaveBean(InternalTokenFeignInterceptor.class);
+            }
+        });
     }
 }

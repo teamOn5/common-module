@@ -327,7 +327,7 @@ sequenceDiagram
            access: authenticated
    ```
 4. 컨트롤러의 `@RequestHeader("X-Account-Id")` 를 `@CurrentUser` 로 바꾼다 (선택, 응답이 401 `COMMON4010` 으로 통일됨)
-5. 다른 서비스를 호출하는 클라이언트에 서명 인터셉터 등록 ([서비스 간 호출에 서명](#서비스-간-호출에-서명))
+5. 다른 서비스를 호출하는 클라이언트에 서명 인터셉터 등록 ([서비스 간 호출에 서명](#서비스-간-호출에-서명)). Feign 은 자동으로 붙으므로 RestClient 만 등록합니다
 6. `LOG` 로 배포 → 로그에 `내부 토큰 검증 실패` 경고가 없는지 확인 → `ENFORCE` 로 전환
    - 받는 서비스는 자기를 호출하는 서비스가 모두 서명을 붙인 뒤에 `ENFORCE` 로 바꿉니다.
    - `ENFORCE` 에서는 서비스 포트로 직접 여는 Swagger 호출도 401 이 됩니다. dev 는 `LOG` 로 두고 필요할 때만 `ENFORCE` 로 확인하는 것을 권장합니다
@@ -455,22 +455,32 @@ RestClient shopClient = RestClient.builder()
         .build();
 ```
 
-OpenFeign (해당 `@FeignClient(configuration = ...)` 에만 지정)
+OpenFeign (설정 없음)
+
+Feign 이 있는 서비스는 common-auth 가 서명 인터셉터를 전역으로 등록하므로 따로 설정할 것이 없습니다.
+외부 API 로 토큰이 새지 않도록, `url` 없이 서비스 이름으로 호출하는 클라이언트에만 서명합니다.
 
 ```java
-public class InternalFeignConfig {            // @Configuration 을 붙이지 않는다 (붙이면 모든 FeignClient 에 적용됨)
+@FeignClient(name = "shop-service")                                   // 서명함 (http://shop-service)
+public interface ShopFeignClient { ... }
 
-    @Bean
-    InternalTokenFeignInterceptor internalTokenFeignInterceptor(InternalTokenSigner signer) {
-        return new InternalTokenFeignInterceptor(signer);
-    }
-}
+@FeignClient(name = "toss", url = "https://api.tosspayments.com")     // 서명하지 않음 (외부 API)
+public interface TossClient { ... }
+```
 
-@FeignClient(name = "shop-service", configuration = InternalFeignConfig.class)
+`url` 을 지정한 내부 호출 클라이언트는 `InternalFeignConfig` 를 지정합니다. 지정한 클라이언트에만 적용됩니다.
+
+```java
+@FeignClient(name = "shop-service", url = "${shop.url}", configuration = InternalFeignConfig.class)
 public interface ShopFeignClient { ... }
 ```
 
-common-auth 는 Feign 을 `compileOnly` 로만 쓰므로, Feign 을 쓰는 서비스에 이미 있는 `spring-cloud-starter-openfeign` 으로 동작합니다.
+| 설정 | 기본값 | 설명 |
+|---|---|---|
+| `common.auth.internal-token.feign.enabled` | `true` | `false` 면 전역 인터셉터를 등록하지 않음 (`InternalFeignConfig` 는 그대로 동작) |
+
+- 서비스 이름 판단: 클라이언트 `url` 의 호스트가 `name` 과 같으면(대소문자 무시) 서비스 간 호출로 봅니다. `http://shop-service/api`, `http://shop-service:8080` 도 포함됩니다.
+- common-auth 는 Feign 을 `compileOnly` 로만 쓰므로, Feign 을 쓰는 서비스에 이미 있는 `spring-cloud-starter-openfeign` 으로 동작합니다. Feign 이 없는 서비스에는 등록되지 않습니다.
 
 #### 사용자 헤더는 `X-Account-Id` / `X-User-Role` 로 통일
 
@@ -487,7 +497,7 @@ common-auth 는 Feign 을 `compileOnly` 로만 쓰므로, Feign 을 쓰는 서�
 | 기동 실패 `common.auth.internal-token.mode=ENFORCE 인데 비밀 키가 없습니다` | `INTERNAL_TOKEN_SECRET` 이 컨테이너까지 전달되지 않음. 워크플로 env 와 compose environment 를 확인 |
 | 기동 실패 `internal token secret must be at least 32 bytes` | 비밀 키가 32바이트 미만 |
 | 기동 시 `내부 토큰 비밀 키가 없어 X-Internal-Token 검증을 하지 않습니다` | `LOG` 인데 키가 없음. 검증이 꺼진 상태 |
-| 경고 `result=MISSING` | 호출한 쪽이 서명하지 않음. 게이트웨이 배포에 키가 없거나, 서비스 간 호출 클라이언트에 인터셉터가 없음 |
+| 경고 `result=MISSING` | 호출한 쪽이 서명하지 않음. 게이트웨이 배포에 키가 없거나, RestClient 에 인터셉터가 없거나, `url` 을 지정한 Feign 클라이언트에 `InternalFeignConfig` 가 없음 |
 | 경고 `result=BAD_SIGNATURE` | 호출한 쪽과 키 값이 다르거나, 서명한 뒤 `X-Account-Id` · `X-User-Role` 이 바뀜 |
 | 경고 `result=EXPIRED` | 발급 시각이 `max-skew`(기본 60초)를 넘음. 서버 시계 차이 확인 |
 | 경고 `result=MALFORMED` | `X-Internal-Token` 형식이 `v1.{초}.{서명}` 이 아님 |

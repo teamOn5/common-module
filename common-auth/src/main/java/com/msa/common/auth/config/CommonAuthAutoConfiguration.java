@@ -10,11 +10,14 @@ import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -25,6 +28,7 @@ import com.msa.common.auth.AccessRuleFilter;
 import com.msa.common.auth.CurrentUserArgumentResolver;
 import com.msa.common.auth.RequireRoleInterceptor;
 import com.msa.common.auth.internal.InternalToken;
+import com.msa.common.auth.internal.InternalTokenFeignInterceptor;
 import com.msa.common.auth.internal.InternalTokenFilter;
 import com.msa.common.auth.internal.InternalTokenSigner;
 
@@ -38,6 +42,7 @@ import com.msa.common.auth.internal.InternalTokenSigner;
  * common.auth.access-rules                  경로별 접근 규칙 목록 (paths, methods, roles 또는 access)
  * common.auth.access-rules-enabled          기본 true
  * common.auth.access-rules-excluded-paths   기본값은 internal-token.excluded-paths 와 같음
+ * common.auth.internal-token.feign.enabled  기본 true. Feign 이 있으면 서비스 디스커버리 대상 클라이언트에 서명
  * </pre>
  */
 @AutoConfiguration
@@ -102,6 +107,19 @@ public class CommonAuthAutoConfiguration {
                 registry.addInterceptor(new RequireRoleInterceptor());
             }
         };
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "feign.RequestInterceptor")
+    @ConditionalOnProperty(prefix = "common.auth.internal-token.feign", name = "enabled", havingValue = "true",
+            matchIfMissing = true)
+    static class FeignSigningConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(name = "internalTokenFeignGlobalInterceptor")
+        InternalTokenFeignInterceptor internalTokenFeignGlobalInterceptor(InternalTokenSigner signer) {
+            return InternalTokenFeignInterceptor.serviceDiscoveryOnly(signer);
+        }
     }
 
     static List<AccessRule> accessRules(Environment environment) {
