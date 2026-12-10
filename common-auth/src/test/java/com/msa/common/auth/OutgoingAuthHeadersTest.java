@@ -19,6 +19,7 @@ import com.msa.common.auth.internal.InternalTokenSigner;
 import com.msa.common.core.type.UserRole;
 
 import feign.RequestTemplate;
+import feign.Target;
 
 /**
  * 서비스 간 호출 헤더: 계정 헤더가 없으면 현재 사용자로 채우고, X-Account-Id · X-User-Role 로 서명한다.
@@ -100,6 +101,49 @@ class OutgoingAuthHeadersTest {
         assertThat(headers.getFirst(AuthHeaders.USER_ROLE)).isEqualTo("MANAGER");
         assertThat(token.verify(headers.getFirst(AuthHeaders.INTERNAL_TOKEN), CURRENT.toString(), "MANAGER"))
                 .isEqualTo(InternalToken.Result.VALID);
+    }
+
+    @Test
+    void 전역_Feign_인터셉터는_서비스_이름으로_호출하는_클라이언트에_서명한다() {
+        AuthContextHolder.set(new AuthUser(CURRENT, UserRole.SELLER));
+        InternalTokenFeignInterceptor global = InternalTokenFeignInterceptor.serviceDiscoveryOnly(signer);
+
+        for (String url : List.of("http://shop-service", "http://SHOP-SERVICE/api/v1", "http://shop-service:8080")) {
+            RequestTemplate template = target(new RequestTemplate(), "shop-service", url);
+            global.apply(template);
+
+            assertThat(token.verify(single(template, AuthHeaders.INTERNAL_TOKEN), CURRENT.toString(), "SELLER"))
+                    .as(url).isEqualTo(InternalToken.Result.VALID);
+        }
+    }
+
+    @Test
+    void 전역_Feign_인터셉터는_url_을_지정한_외부_클라이언트를_건드리지_않는다() {
+        AuthContextHolder.set(new AuthUser(CURRENT, UserRole.SELLER));
+        InternalTokenFeignInterceptor global = InternalTokenFeignInterceptor.serviceDiscoveryOnly(signer);
+        RequestTemplate external = target(new RequestTemplate(), "toss", "https://api.tosspayments.com");
+        RequestTemplate unknown = new RequestTemplate();
+
+        global.apply(external);
+        global.apply(unknown);
+
+        assertThat(external.headers()).doesNotContainKeys(AuthHeaders.ACCOUNT_ID, AuthHeaders.INTERNAL_TOKEN);
+        assertThat(unknown.headers()).doesNotContainKeys(AuthHeaders.ACCOUNT_ID, AuthHeaders.INTERNAL_TOKEN);
+    }
+
+    @Test
+    void 클라이언트별_Feign_인터셉터는_url_을_지정해도_서명한다() {
+        RequestTemplate template = target(new RequestTemplate(), "shop-service", "http://10.0.0.5:8080");
+
+        feign.apply(template);
+
+        assertThat(token.verify(single(template, AuthHeaders.INTERNAL_TOKEN), null, null))
+                .isEqualTo(InternalToken.Result.VALID);
+    }
+
+    private static RequestTemplate target(RequestTemplate template, String name, String url) {
+        template.feignTarget(new Target.HardCodedTarget<>(Object.class, name, url));
+        return template;
     }
 
     private static String single(RequestTemplate template, String name) {
