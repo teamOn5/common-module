@@ -260,16 +260,86 @@ Spring MVC(Servlet) 서비스에서 자동 설정됩니다.
 implementation 'com.teamon5:common-auth:<버전>'
 ```
 
+### 전체 흐름
+
+```mermaid
+sequenceDiagram
+    participant C as 클라이언트
+    participant G as gateway-server
+    participant A as 서비스 A (common-auth)
+    participant B as 서비스 B (common-auth)
+    C->>G: Authorization: Bearer {JWT}
+    G->>G: JWT 검증, 클라이언트가 보낸 인증 헤더 제거
+    G->>A: X-Account-Id, X-User-Role, X-Internal-Token(서명)
+    A->>A: InternalTokenFilter 서명 검증
+    A->>A: AccessRuleFilter 경로 규칙, AuthContextHolder 채움
+    A->>A: 컨트롤러 @CurrentUser, @RequireRole
+    A->>B: Feign / RestClient + 서명 인터셉터
+    B->>B: 같은 필터로 검증
+```
+
+1. **게이트웨이**: JWT 를 검증하고, 클라이언트가 보낸 `X-Account-Id` · `X-User-Role` · `X-Internal-Token` 을 지운 뒤 토큰의 계정 · 역할로 다시 넣고 서명합니다.
+   하위 호환으로 `X-User-Id`, `X-User-UUID` 에도 같은 계정 ID 를 넣습니다.
+2. **`InternalTokenFilter`** (가장 먼저 실행): `X-Internal-Token` 이 `X-Account-Id` · `X-User-Role` 과 맞게 서명됐는지 봅니다. 실패하면 `mode` 에 따라 경고만 남기거나(`LOG`) 401 로 막습니다(`ENFORCE`).
+3. **`AccessRuleFilter`**: yaml `access-rules` 로 401 · 403 을 처리하고, 요청 동안 `AuthContextHolder` 에 현재 사용자를 담습니다.
+4. **컨트롤러**: `@CurrentUser` 로 사용자를 받고 `@RequireRole` 로 역할을 확인합니다.
+5. **서비스 간 호출**: 서명 인터셉터가 현재 사용자를 `X-Account-Id` · `X-User-Role` 로 채우고 다시 서명합니다. 받는 서비스는 2~4 를 똑같이 거칩니다.
+
+게이트웨이와 모든 서비스는 같은 비밀 키(조직 시크릿 `INTERNAL_TOKEN_SECRET`)를 씁니다. 값이 다르면 서명 검증이 실패합니다.
+
+`ENFORCE` 일 때 요청별 결과 (dev 에서 확인한 동작)
+
+| 요청 | 결과 |
+|---|---|
+| 게이트웨이 경유, 로그인 사용자 | 통과 |
+| 게이트웨이 경유, 클라이언트가 `X-Account-Id` · `X-User-Role` 을 위조 | 게이트웨이가 토큰의 계정 · 역할로 덮어써 통과 (본인으로 처리) |
+| 서비스 포트로 직접 호출 (서명 없음) | 401 `COMMON4010` |
+| 직접 호출 + 헤더 위조 또는 가짜 `X-Internal-Token` | 401 `COMMON4010` |
+| 서명 인터셉터를 붙인 서비스 간 호출 | 통과 |
+| 인터셉터 없는 서비스 간 호출 | 401 `COMMON4010` |
+
+### 서비스 적용 순서
+
+1. 의존성 추가: `implementation 'com.teamon5:common-auth:<버전>'`
+2. 배포 설정에 비밀 키 연결 (워크플로 env → compose environment)
+
+   ```yaml
+   # .github/workflows/deploy-*.yml
+   env:
+     INTERNAL_TOKEN_SECRET: ${{ secrets.INTERNAL_TOKEN_SECRET }}
+
+   # docker-compose.*.yml
+   environment:
+     INTERNAL_TOKEN_SECRET: ${INTERNAL_TOKEN_SECRET:-}
+     COMMON_AUTH_INTERNAL_TOKEN_MODE: ${COMMON_AUTH_INTERNAL_TOKEN_MODE:-LOG}
+   ```
+3. `application.yml` 에 모드와 접근 규칙 작성 ([yaml 경로 규칙](#yaml-경로-규칙으로-역할-검사))
+
+   ```yaml
+   common:
+     auth:
+       internal-token:
+         mode: ${COMMON_AUTH_INTERNAL_TOKEN_MODE:LOG}
+       access-rules:
+         - paths: /internal/**, /api/v1/internal/**
+           access: permit-all
+         - paths: /api/v1/**
+           access: authenticated
+   ```
+4. 컨트롤러의 `@RequestHeader("X-Account-Id")` 를 `@CurrentUser` 로 바꾼다 (선택, 응답이 401 `COMMON4010` 으로 통일됨)
+5. 다른 서비스를 호출하는 클라이언트에 서명 인터셉터 등록 ([서비스 간 호출에 서명](#서비스-간-호출에-서명))
+6. `LOG` 로 배포 → 로그에 `내부 토큰 검증 실패` 경고가 없는지 확인 → `ENFORCE` 로 전환
+   - 받는 서비스는 자기를 호출하는 서비스가 모두 서명을 붙인 뒤에 `ENFORCE` 로 바꿉니다.
+   - `ENFORCE` 에서는 서비스 포트로 직접 여는 Swagger 호출도 401 이 됩니다. dev 는 `LOG` 로 두고 필요할 때만 `ENFORCE` 로 확인하는 것을 권장합니다
+     (예: user-service `deploy-dev.yml` 수동 실행 입력 `internal_token_mode`).
+
 ### 게이트웨이가 넣는 헤더
 
 | 헤더 | 값 |
 |---|---|
 | `X-Account-Id` | JWT sub (accountUuid). `X-User-Id`, `X-User-UUID` 도 같은 값이지만 이 모듈은 `X-Account-Id` 만 읽는다 |
 | `X-User-Role` | `MEMBER` / `SELLER` / `MANAGER`. 없거나 모르는 값은 `MEMBER` 로 본다 |
-| `X-Internal-Token` | `v1.{발급 epoch 초}.{base64url(무패딩) HMAC-SHA256(secret, "v1
-" + 발급시각 + "
-" + accountId + "
-" + role)}` |
+| `X-Internal-Token` | `v1.{발급 epoch 초}.{base64url(무패딩) HMAC-SHA256(secret, "v1\n{발급시각}\n{accountId}\n{role}")}` |
 
 ### 현재 사용자 · 역할 검사
 
@@ -409,6 +479,21 @@ common-auth 는 Feign 을 `compileOnly` 로만 쓰므로, Feign 을 쓰는 서�
 - 직접 넣은 `X-Account-Id` 가 있으면 그 값을 그대로 쓰고 그 값으로 서명합니다.
 - 현재 사용자가 없으면(익명 요청, `@Async` · Kafka 컨슈머 · 스케줄러) 빈 계정으로 서명합니다. 비동기 스레드에서 사용자를 넘겨야 하면 `X-Account-Id` 를 직접 넣습니다.
 - 비밀 키가 없으면 토큰은 붙이지 않고 계정 헤더만 채웁니다.
+
+### 문제 해결
+
+| 증상 | 원인 · 조치 |
+|---|---|
+| 기동 실패 `common.auth.internal-token.mode=ENFORCE 인데 비밀 키가 없습니다` | `INTERNAL_TOKEN_SECRET` 이 컨테이너까지 전달되지 않음. 워크플로 env 와 compose environment 를 확인 |
+| 기동 실패 `internal token secret must be at least 32 bytes` | 비밀 키가 32바이트 미만 |
+| 기동 시 `내부 토큰 비밀 키가 없어 X-Internal-Token 검증을 하지 않습니다` | `LOG` 인데 키가 없음. 검증이 꺼진 상태 |
+| 경고 `result=MISSING` | 호출한 쪽이 서명하지 않음. 게이트웨이 배포에 키가 없거나, 서비스 간 호출 클라이언트에 인터셉터가 없음 |
+| 경고 `result=BAD_SIGNATURE` | 호출한 쪽과 키 값이 다르거나, 서명한 뒤 `X-Account-Id` · `X-User-Role` 이 바뀜 |
+| 경고 `result=EXPIRED` | 발급 시각이 `max-skew`(기본 60초)를 넘음. 서버 시계 차이 확인 |
+| 경고 `result=MALFORMED` | `X-Internal-Token` 형식이 `v1.{초}.{서명}` 이 아님 |
+| `/internal/**` 호출이 401 | 접근 규칙에서 `permit-all` 이 넓은 규칙보다 아래에 있음, 또는 `ENFORCE` 인데 호출한 쪽이 서명하지 않음 |
+| `ENFORCE` 후 Swagger 직접 호출이 401 | 정상 동작. 게이트웨이를 거치거나 dev 를 `LOG` 로 둔다 |
+| `@Async` · Kafka 컨슈머에서 `AuthContextHolder` 가 비어 있음 | 요청 스레드에서만 채워짐. 필요한 값을 인자나 이벤트로 넘긴다 |
 
 ---
 
