@@ -24,6 +24,6 @@ public record CouponReservationCanceledEvent(
 
     @Override
     public String aggregateUuid() {
-        return userCouponUuid.toString();
+        return orderUuid.toString();
     }
 }

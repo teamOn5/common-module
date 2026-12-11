@@ -67,14 +67,14 @@ class CouponEventTest {
     }
 
     @Test
-    void 쿠폰_예약_취소_이벤트는_userCouponUuid_로_발행되고_왕복된다() {
+    void 쿠폰_예약_취소_이벤트는_orderUuid_로_발행되고_왕복된다() {
         CouponReservationCanceledEvent payload = new CouponReservationCanceledEvent(
-                ORDER_UUID, USER_COUPON_UUID, SHOP_UUID, "결제 실패", OCCURRED_AT);
+                ORDER_UUID, SHOP_UUID, "결제 실패", OCCURRED_AT);
         EventEnvelope<CouponReservationCanceledEvent> envelope = EventEnvelope.of(payload, OCCURRED_AT);
 
         assertThat(envelope.eventType()).isEqualTo("CouponReservationCanceled");
         assertThat(envelope.aggregateType()).isEqualTo(AggregateType.COUPON);
-        assertThat(envelope.aggregateUuid()).isEqualTo(USER_COUPON_UUID.toString());
+        assertThat(envelope.aggregateUuid()).isEqualTo(ORDER_UUID.toString());
         assertThat(EventJson.fromJson(EventJson.toJson(envelope), CouponReservationCanceledEvent.class))
                 .isEqualTo(envelope);
     }
