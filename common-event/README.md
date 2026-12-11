@@ -70,11 +70,14 @@ com.msa.common.event
 ├── product            상품 이벤트
 │   ├── ProductEvent, ProductEventType
 │   └── Product...Event                payload record 4개
-└── order              주문 이벤트
-    ├── OrderEvent, OrderEventType
-    ├── OrderItemLine                  주문 상품 줄
-    ├── AppliedCoupon                  적용 쿠폰
-    └── Order...Event                  payload record 5개
+├── order              주문 이벤트
+│   ├── OrderEvent, OrderEventType
+│   ├── OrderItemLine                  주문 상품 줄
+│   ├── AppliedCoupon                  적용 쿠폰
+│   └── Order...Event                  payload record 5개
+└── payment            결제 이벤트
+    ├── PaymentEvent, PaymentEventType
+    └── Payment...Event                payload record 4개
 ```
 
 ## 라이브 이벤트
@@ -138,6 +141,17 @@ com.msa.common.event
 | `OrderCancelRequested` | `OrderCancelRequestedEvent` | 결제 | 취소 요청. 결제 취소·환불 처리 (재고·쿠폰은 건드리지 않음) |
 | `OrderCanceled` | `OrderCanceledEvent` | 상품, 쿠폰, 알림, 라이브, 숏폼 | 취소 확정. `wasPaid` 로 재고 예약 해제/복원 구분, `canceledItems`·`restoredCoupons` 만 복구 |
 | `OrderDeliveryUpdated` | `OrderDeliveryUpdatedEvent` | 알림 | 쇼핑몰별(`orderShopUuid`) 배송 상태 변경 |
+
+## 결제 이벤트
+
+토픽은 모두 `payment.events`, key 는 `paymentUuid` 다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `PaymentApproved` | `PaymentApprovedEvent` | 주문 | 결제 승인 성공 |
+| `PaymentFailed` | `PaymentFailedEvent` | 주문 | 결제 실패 확정 (`failCode`, `failMessage`) |
+| `PaymentCanceled` | `PaymentCanceledEvent` | 주문 | 결제 전 취소, 만료, 환불 성공. `reason` 은 `CANCEL_REQUESTED` 또는 `EXPIRED`. 만료면 `cancelRequestUuid` 가 null, `orderItemUuids` 가 빈 목록(주문 전체) |
+| `PaymentCancelFailed` | `PaymentCancelFailedEvent` | 주문 | 취소·환불 실패 확정 |
 
 ## 이벤트 추가 방법
 
