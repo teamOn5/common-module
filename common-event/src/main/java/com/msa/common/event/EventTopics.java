@@ -8,6 +8,7 @@ public final class EventTopics {
     public static final String SHOP_EVENTS = "shop.events";
     public static final String ORDER_EVENTS = "order.events";
     public static final String PRODUCT_EVENTS = "product.events";
+    public static final String PAYMENT_EVENTS = "payment.events";
 
     private EventTopics() {
     }
