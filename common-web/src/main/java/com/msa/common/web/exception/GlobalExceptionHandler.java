@@ -24,6 +24,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.msa.common.core.error.BusinessException;
 import com.msa.common.core.error.CommonErrorCode;
 import com.msa.common.core.error.ErrorCode;
+import com.msa.common.core.error.ServerErrorEvent;
+import com.msa.common.core.error.ServerErrorNotifier;
 import com.msa.common.web.response.ApiResponse;
 import com.msa.common.web.response.ApiResponses;
 import com.msa.common.web.response.FieldErrorResponse;
@@ -37,6 +39,16 @@ import jakarta.validation.Path;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final ServerErrorNotifier notifier;
+
+    public GlobalExceptionHandler() {
+        this(ServerErrorNotifier.NONE);
+    }
+
+    public GlobalExceptionHandler(ServerErrorNotifier notifier) {
+        this.notifier = notifier;
+    }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e, HttpServletRequest request) {
@@ -122,11 +134,21 @@ public class GlobalExceptionHandler {
                                                       Exception e, HttpServletRequest request) {
         if (errorCode.status().is5xxServerError()) {
             log.error("[{}] {} {}", errorCode.code(), request.getMethod(), request.getRequestURI(), e);
+            notifyServerError(errorCode, e, request);
         } else {
             log.warn("[{}] {} {} - {}", errorCode.code(), request.getMethod(), request.getRequestURI(),
                     e.getMessage());
         }
         return ApiResponses.fail(errorCode, errors);
+    }
+
+    private void notifyServerError(ErrorCode errorCode, Exception e, HttpServletRequest request) {
+        try {
+            notifier.onServerError(new ServerErrorEvent(errorCode.code(), request.getMethod(),
+                    request.getRequestURI(), e.getClass().getName(), e.getMessage()));
+        } catch (RuntimeException notifyFailure) {
+            log.warn("서버 에러 알림 전송에 실패했습니다: {}", notifyFailure.getMessage());
+        }
     }
 
     private List<FieldErrorResponse> toFieldErrors(List<FieldError> fieldErrors) {

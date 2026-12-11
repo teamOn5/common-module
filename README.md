@@ -617,3 +617,20 @@ rm release-plan.txt version-args.txt
 2. `common-xxx/build.gradle` 생성 (Java toolchain, Lombok, 테스트 의존성, 배포 설정은 루트 `subprojects` 블록에서 자동 적용)
 3. 의존성 버전은 명시하지 않음 (Spring Boot BOM 사용)
 4. `feat(xxx): ...` 커밋으로 push 하면 `common-xxx-v0.1.0` 으로 첫 배포
+
+## 디스코드 웹훅 에러 알림
+
+5xx 응답이 나갈 때 `common-web` 이 디스코드 웹훅으로 알림을 보냅니다. 웹훅 URL 을 설정한 서비스에서만 동작합니다.
+
+```yaml
+common:
+  monitoring:
+    discord:
+      webhook-url: ${DISCORD_WEBHOOK_URL:}
+```
+
+- 알림 대상: `GlobalExceptionHandler` 가 처리하는 5xx 응답 (4xx 는 보내지 않음)
+- 메시지 항목: 서비스 이름, 환경(활성 프로필), 에러 코드, API 경로, 예외 클래스, 예외 메시지
+- 전송은 비동기로 하며, 전송이 실패해도 원래 응답에는 영향을 주지 않습니다.
+- 웹훅 URL 은 코드에 넣지 말고 환경변수나 외부 설정으로만 주입합니다.
+- 직접 알림 로직을 쓰려면 `ServerErrorNotifier` 빈을 등록하면 Discord 구현 대신 사용됩니다.
