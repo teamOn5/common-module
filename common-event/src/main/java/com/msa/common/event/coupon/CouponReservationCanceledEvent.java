@@ -8,7 +8,6 @@ import com.msa.common.event.EventPayload;
 
 public record CouponReservationCanceledEvent(
     UUID orderUuid,
-    UUID userCouponUuid,
     UUID shopUuid,
     String reason,
     Instant canceledAt) implements EventPayload {
