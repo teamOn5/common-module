@@ -62,7 +62,7 @@ com.msa.common.event
 │   ├── CouponEvent, CouponEventType
 │   ├── CouponType                     쿠폰 유형 상수 (GENERAL, LIVE)
 │   ├── CouponDeactivateReason         비활성화 사유 상수
-│   └── Coupon...Event                 payload record 3개
+│   └── Coupon...Event                 payload record 4개
 ├── shop               쇼핑몰 이벤트
 │   ├── ShopEvent, ShopEventType
 │   ├── ShopStatus                     쇼핑몰 상태 상수 (PENDING, ACTIVE, INACTIVE, SUSPENDED)
@@ -95,13 +95,14 @@ com.msa.common.event
 
 ## 쿠폰 이벤트
 
-토픽은 모두 `coupon.events`, key 는 `shopCouponUuid` (쇼핑몰 쿠폰 발행) 다.
+토픽은 모두 `coupon.events` 다. key 는 `shopCouponUuid` (쇼핑몰 쿠폰 발행) 이고, `CouponReservationCanceled` 만 `userCouponUuid` 다.
 
 | eventType | payload | 수신 | 내용 |
 |---|---|---|---|
 | `CouponUpdated` | `CouponUpdatedEvent` | 라이브, 숏폼 | 쿠폰 발행 수정 (쿠폰명·설명, 수량, 인당 제한, 발급 기간). `totalQuantity` 가 null 이면 무제한 |
 | `CouponDeactivated` | `CouponDeactivatedEvent` | 라이브 | 발행 비활성화·삭제·기간 만료 (`CouponType`, `CouponDeactivateReason`). 이미 받은 쿠폰은 계속 사용 가능 |
 | `CouponExpiring` | `CouponExpiringEvent` | 알림 | 사용자 쿠폰 만료 임박 |
+| `CouponReservationCanceled` | `CouponReservationCanceledEvent` | 미정 | 주문 생성 중 예약한 사용자 쿠폰 취소 (`orderUuid`, `userCouponUuid`, `reason`). |
 
 ## 쇼핑몰 이벤트
 

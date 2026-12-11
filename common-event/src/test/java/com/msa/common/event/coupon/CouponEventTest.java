@@ -22,6 +22,7 @@ class CouponEventTest {
     private static final UUID SHOP_UUID = UUID.fromString("0193b0c1-3333-7000-8000-000000000003");
     private static final UUID USER_UUID = UUID.fromString("0193b0c1-8888-7000-8000-000000000008");
     private static final UUID USER_COUPON_UUID = UUID.fromString("0193b0c1-9999-7000-8000-000000000009");
+    private static final UUID ORDER_UUID = UUID.fromString("0193b0c1-7777-7000-8000-000000000007");
     private static final LocalDateTime START = LocalDateTime.parse("2026-12-03T00:00:00");
     private static final LocalDateTime END = LocalDateTime.parse("2026-12-31T23:59:59");
     private static final Instant OCCURRED_AT = Instant.parse("2026-12-03T10:00:00Z");
@@ -63,6 +64,19 @@ class CouponEventTest {
         EventEnvelope<T> result = EventJson.fromJson(EventJson.toJson(envelope), (Class<T>) payload.getClass());
 
         assertThat(result).isEqualTo(envelope);
+    }
+
+    @Test
+    void 쿠폰_예약_취소_이벤트는_userCouponUuid_로_발행되고_왕복된다() {
+        CouponReservationCanceledEvent payload = new CouponReservationCanceledEvent(
+                ORDER_UUID, USER_COUPON_UUID, SHOP_UUID, "결제 실패", OCCURRED_AT);
+        EventEnvelope<CouponReservationCanceledEvent> envelope = EventEnvelope.of(payload, OCCURRED_AT);
+
+        assertThat(envelope.eventType()).isEqualTo("CouponReservationCanceled");
+        assertThat(envelope.aggregateType()).isEqualTo(AggregateType.COUPON);
+        assertThat(envelope.aggregateUuid()).isEqualTo(USER_COUPON_UUID.toString());
+        assertThat(EventJson.fromJson(EventJson.toJson(envelope), CouponReservationCanceledEvent.class))
+                .isEqualTo(envelope);
     }
 
     @Test
