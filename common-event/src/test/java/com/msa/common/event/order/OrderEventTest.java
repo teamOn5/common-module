@@ -34,7 +34,8 @@ class OrderEventTest {
                 new OrderCanceledEvent(ORDER_UUID, "20261203-0001", ACCOUNT_UUID, "FULL", true, ITEMS, COUPONS,
                         22_000L, "CHANGE_OF_MIND", "cancel-1", NOW),
                 new OrderDeliveryUpdatedEvent(ORDER_UUID, "order-shop-1", SHOP_UUID, ACCOUNT_UUID, "SHIPPING",
-                        "CJ", "1234567890", List.of("item-1"), NOW)
+                        "CJ", "1234567890", List.of("item-1"), NOW),
+                new OrderCompletedEvent(ORDER_UUID, "20261203-0001", ACCOUNT_UUID, "BUYER", ITEMS, NOW)
         );
     }
 

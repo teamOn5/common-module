@@ -74,7 +74,7 @@ com.msa.common.event
 │   ├── OrderEvent, OrderEventType
 │   ├── OrderItemLine                  주문 상품 줄
 │   ├── AppliedCoupon                  적용 쿠폰
-│   └── Order...Event                  payload record 5개
+│   └── Order...Event                  payload record 6개
 └── payment            결제 이벤트
     ├── PaymentEvent, PaymentEventType
     └── Payment...Event                payload record 4개
@@ -142,6 +142,7 @@ com.msa.common.event
 | `OrderCancelRequested` | `OrderCancelRequestedEvent` | 결제 | 취소 요청. 결제 취소·환불 처리 (재고·쿠폰은 건드리지 않음) |
 | `OrderCanceled` | `OrderCanceledEvent` | 상품, 쿠폰, 알림, 라이브, 숏폼 | 취소 확정. `wasPaid` 로 재고 예약 해제/복원 구분, `canceledItems`·`restoredCoupons` 만 복구 |
 | `OrderDeliveryUpdated` | `OrderDeliveryUpdatedEvent` | 알림 | 쇼핑몰별(`orderShopUuid`) 배송 상태 변경 |
+| `OrderCompleted` | `OrderCompletedEvent` | 정산, 알림, 마이페이지 | 구매 확정. `completedBy` 는 `BUYER`(구매자) 또는 `SYSTEM`(배송 완료 후 자동). `items` 로 쇼핑몰별 정산 금액을 계산한다 |
 
 ## 결제 이벤트
 
