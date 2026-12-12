@@ -75,9 +75,12 @@ com.msa.common.event
 │   ├── OrderItemLine                  주문 상품 줄
 │   ├── AppliedCoupon                  적용 쿠폰
 │   └── Order...Event                  payload record 6개
-└── payment            결제 이벤트
-    ├── PaymentEvent, PaymentEventType
-    └── Payment...Event                payload record 4개
+├── payment            결제 이벤트
+│   ├── PaymentEvent, PaymentEventType
+│   └── Payment...Event                payload record 4개
+└── auth               인증(계정) 이벤트
+    ├── AuthEvent, AuthEventType
+    └── Account...Event                payload record 1개
 ```
 
 ## 라이브 이벤트
@@ -154,6 +157,14 @@ com.msa.common.event
 | `PaymentFailed` | `PaymentFailedEvent` | 주문 | 결제 실패 확정 (`failCode`, `failMessage`) |
 | `PaymentCanceled` | `PaymentCanceledEvent` | 주문 | 결제 전 취소, 만료, 환불 성공. `reason` 은 `CANCEL_REQUESTED` 또는 `EXPIRED`. 만료면 `cancelRequestUuid` 가 null, `orderItemUuids` 가 빈 목록(주문 전체) |
 | `PaymentCancelFailed` | `PaymentCancelFailedEvent` | 주문 | 취소·환불 실패 확정 |
+
+## 인증 이벤트
+
+토픽은 모두 `auth.events`, key 는 `accountUuid` 다. 계정은 user 와 같은 식별자를 쓰므로 집계 타입은 `USER` 다.
+
+| eventType | payload | 수신 | 내용 |
+|---|---|---|---|
+| `AccountWithdrawn` | `AccountWithdrawnEvent` | 주문, 회원 | 회원 탈퇴. 주문은 결제 전 주문을 정리하고, 회원은 프로필·배송지를 삭제한다 |
 
 ## 이벤트 추가 방법
 
