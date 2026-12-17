@@ -38,7 +38,7 @@ class LiveEventTest {
     static Stream<LiveEvent> events() {
         return Stream.of(
                 new LiveCreatedEvent(LIVE_UUID, SHOP_UUID, SELLER_UUID, "라이브", null, null, "FASHION",
-                        START, END, List.of("겨울"), PRODUCTS, List.of(COUPON_UUID)),
+                        START, END, List.of("겨울"), PRODUCTS, List.of(COUPON_UUID), List.of()),
                 new LiveUpdatedEvent(LIVE_UUID, SHOP_UUID, "라이브", "설명", "https://img", "BEAUTY",
                         START, END, List.of(), PRODUCTS, List.of(), true, START),
                 new LiveStartScheduledEvent(LIVE_UUID, SHOP_UUID, SELLER_UUID, "라이브", START, START.plusMinutes(10)),
