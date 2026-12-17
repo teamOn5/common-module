@@ -1,4 +1,4 @@
-﻿package com.msa.common.event.live;
+package com.msa.common.event.live;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -16,8 +16,7 @@ public record LiveCreatedEvent(
         LocalDateTime scheduledEndAt,
         List<String> hashtags,
         List<LiveProduct> products,
-        List<UUID> couponUuids,
-        List<LiveHost> hosts
+        List<UUID> couponUuids
 ) implements LiveEvent {
 
     @Override
