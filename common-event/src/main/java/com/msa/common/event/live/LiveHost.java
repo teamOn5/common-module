@@ -1,4 +1,4 @@
-package com.msa.common.event.live;
+﻿package com.msa.common.event.live;
 
 import java.util.UUID;
 
