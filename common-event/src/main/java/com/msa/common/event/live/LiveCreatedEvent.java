@@ -16,7 +16,8 @@ public record LiveCreatedEvent(
         LocalDateTime scheduledEndAt,
         List<String> hashtags,
         List<LiveProduct> products,
-        List<UUID> couponUuids
+        List<UUID> couponUuids,
+        List<LiveHost> hosts
 ) implements LiveEvent {
 
     @Override
